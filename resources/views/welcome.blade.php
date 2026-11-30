@@ -138,6 +138,9 @@
             transform: translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) scale(1.04);
             transform-style: preserve-3d;
             will-change: transform;
+        }
+
+        main.is-entering {
             animation: card-intro-emerge 1050ms cubic-bezier(0.22, 1.22, 0.36, 1) 180ms both;
         }
 
@@ -166,6 +169,9 @@
                 0 28px 56px -20px rgba(17, 19, 21, 0.36);
             transform-style: preserve-3d;
             will-change: transform;
+        }
+
+        main.is-entering {
             animation: card-intro-emerge 1050ms cubic-bezier(0.22, 1.22, 0.36, 1) 180ms both;
         }
 
@@ -736,7 +742,7 @@
         </defs>
     </svg>
 
-    <main id="glass-card">
+    <main id="glass-card" class="is-entering">
         <div class="card-ripple-layer" id="card-ripple-layer" aria-hidden="true"></div>
         <div class="cursor-liquid-orb" id="cursor-liquid-orb" aria-hidden="true"></div>
 
