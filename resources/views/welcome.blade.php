@@ -32,6 +32,87 @@
             perspective: 1200px;
         }
 
+        /* Initial Page Load / Refresh: Liquid Glass Slime Rising Curtain (Bottom -> Top) */
+        .slime-intro {
+            position: fixed;
+            inset: -12% 0 -20% 0;
+            z-index: 50;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            transform: translate3d(0, 0, 0);
+            animation: slime-curtain-rise 1250ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+            will-change: transform, opacity;
+        }
+
+        .slime-curtain-body {
+            flex: 1;
+            background: linear-gradient(
+                180deg,
+                rgba(255, 255, 255, 0.34) 0%,
+                rgba(255, 255, 255, 0.18) 65%,
+                rgba(255, 255, 255, 0.42) 100%
+            );
+            backdrop-filter: url(#liquid-refraction) blur(10px) saturate(165%) contrast(1.08);
+            -webkit-backdrop-filter: blur(10px) saturate(165%) contrast(1.08);
+            box-shadow: inset 0 -2px 6px rgba(255, 255, 255, 0.85);
+        }
+
+        .slime-curtain-wave {
+            width: 100%;
+            height: 140px;
+            display: block;
+            margin-top: -1px;
+            filter: drop-shadow(0 12px 24px rgba(17, 19, 21, 0.18));
+            transform-origin: top center;
+            animation: slime-wave-stretch 1250ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+        }
+
+        @keyframes slime-curtain-rise {
+            0% {
+                transform: translate3d(0, 0, 0);
+                opacity: 1;
+            }
+            72% {
+                opacity: 0.96;
+            }
+            100% {
+                transform: translate3d(0, -118%, 0);
+                opacity: 0;
+                visibility: hidden;
+            }
+        }
+
+        @keyframes slime-wave-stretch {
+            0% {
+                transform: scaleY(0.7);
+            }
+            38% {
+                transform: scaleY(1.45);
+            }
+            75% {
+                transform: scaleY(1.1);
+            }
+            100% {
+                transform: scaleY(0.85);
+            }
+        }
+
+        @keyframes card-intro-emerge {
+            0% {
+                opacity: 0;
+                transform: perspective(1000px) translate3d(0, 44px, 0) scale3d(0.95, 1.05, 1);
+            }
+            58% {
+                opacity: 1;
+                transform: perspective(1000px) translate3d(0, -6px, 0) scale3d(1.015, 0.985, 1);
+            }
+            100% {
+                opacity: 1;
+                transform: perspective(1000px) translate3d(0, 0, 0) scale3d(1, 1, 1);
+            }
+        }
+
         /* 3D Parallax Background Stage following cursor */
         .bg-3d-stage {
             position: fixed;
@@ -57,6 +138,7 @@
             transform: translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) scale(1.04);
             transform-style: preserve-3d;
             will-change: transform;
+            animation: card-intro-emerge 1050ms cubic-bezier(0.22, 1.22, 0.36, 1) 180ms both;
         }
 
         /* Main Liquid Glass Container: crystal-clear see-through with water-like light refraction */
@@ -84,6 +166,7 @@
                 0 28px 56px -20px rgba(17, 19, 21, 0.36);
             transform-style: preserve-3d;
             will-change: transform;
+            animation: card-intro-emerge 1050ms cubic-bezier(0.22, 1.22, 0.36, 1) 180ms both;
         }
 
         /* Physical 3D jelly/liquid bounce of the entire card when the bubble hits */
@@ -625,6 +708,20 @@
     </style>
 </head>
 <body>
+    <div class="slime-intro" id="slime-intro" aria-hidden="true">
+        <div class="slime-curtain-body"></div>
+        <svg class="slime-curtain-wave" viewBox="0 0 1440 140" preserveAspectRatio="none">
+            <defs>
+                <linearGradient id="slimeGlassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="rgba(255,255,255,0.46)" />
+                    <stop offset="50%" stop-color="rgba(255,255,255,0.22)" />
+                    <stop offset="100%" stop-color="rgba(255,255,255,0.48)" />
+                </linearGradient>
+            </defs>
+            <path d="M0,0 L1440,0 L1440,42 C1340,120 1240,15 1130,86 C1030,150 930,24 810,78 C690,132 590,18 470,92 C350,158 240,26 120,84 C60,112 24,78 0,48 Z" fill="url(#slimeGlassGrad)" stroke="rgba(255,255,255,0.85)" stroke-width="2" />
+        </svg>
+    </div>
+
     <div class="bg-3d-stage" aria-hidden="true">
         <div class="bg-3d-layer" id="bg-3d-layer"></div>
     </div>
