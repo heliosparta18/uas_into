@@ -156,8 +156,8 @@
                 rgba(255, 255, 255, 0.08) 45%,
                 rgba(255, 255, 255, 0.18) 100%
             );
-            backdrop-filter: url(#liquid-refraction) blur(2.5px) saturate(140%) contrast(1.06) brightness(1.04);
-            -webkit-backdrop-filter: blur(2.5px) saturate(140%) contrast(1.06) brightness(1.04);
+            backdrop-filter: url(#liquid-refraction) blur(1.2px) saturate(145%) contrast(1.08) brightness(1.05);
+            -webkit-backdrop-filter: blur(1.2px) saturate(145%) contrast(1.08) brightness(1.05);
             border: 1.5px solid var(--glass-border);
             border-radius: 34px;
             padding: 34px;
@@ -272,8 +272,8 @@
                 rgba(255, 255, 255, 0.06) 72%,
                 rgba(255, 255, 255, 0.32) 100%
             );
-            backdrop-filter: blur(1px) contrast(1.14) brightness(1.08) saturate(155%);
-            -webkit-backdrop-filter: blur(1px) contrast(1.14) brightness(1.08) saturate(155%);
+            backdrop-filter: url(#liquid-orb-refraction) blur(0.6px) contrast(1.16) brightness(1.1) saturate(160%);
+            -webkit-backdrop-filter: blur(0.6px) contrast(1.16) brightness(1.1) saturate(160%);
             border: 1.5px solid rgba(255, 255, 255, 0.88);
             box-shadow:
                 inset 0 2px 4px rgba(255, 255, 255, 0.96),
@@ -423,8 +423,8 @@
                 rgba(255, 255, 255, 0.26) 55%,
                 rgba(255, 255, 255, 0.44) 100%
             );
-            backdrop-filter: blur(3px) contrast(1.08) brightness(1.08);
-            -webkit-backdrop-filter: blur(3px) contrast(1.08) brightness(1.08);
+            backdrop-filter: url(#liquid-orb-refraction) blur(1.5px) contrast(1.12) brightness(1.08);
+            -webkit-backdrop-filter: blur(1.5px) contrast(1.12) brightness(1.08);
             border: 1.5px solid rgba(255, 255, 255, 0.92);
             box-shadow:
                 inset 0 2px 2px rgba(255, 255, 255, 0.98),
@@ -725,8 +725,8 @@
                 rgba(255, 255, 255, 0.08) 45%,
                 rgba(255, 255, 255, 0.18) 100%
             );
-            backdrop-filter: url(#liquid-refraction) blur(2.5px) saturate(140%) contrast(1.06) brightness(1.04);
-            -webkit-backdrop-filter: blur(2.5px) saturate(140%) contrast(1.06) brightness(1.04);
+            backdrop-filter: url(#liquid-refraction) blur(1.2px) saturate(145%) contrast(1.08) brightness(1.05);
+            -webkit-backdrop-filter: blur(1.2px) saturate(145%) contrast(1.08) brightness(1.05);
             border: 1.5px solid var(--glass-border);
             border-radius: 30px;
             padding: 18px 20px;
@@ -1066,12 +1066,16 @@
         <div class="bg-3d-layer" id="bg-3d-layer"></div>
     </div>
 
-    <!-- Subtle SVG liquid-glass displacement filter for realistic water-like refraction -->
+    <!-- Optical SVG liquid-glass refraction filters (pencil-in-water light bending) -->
     <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
         <defs>
-            <filter id="liquid-refraction" x="-10%" y="-10%" width="120%" height="120%">
-                <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="7" result="noise" />
-                <feDisplacementMap in="SourceGraphic" in2="noise" scale="10" xChannelSelector="R" yChannelSelector="G" />
+            <filter id="liquid-refraction" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+                <feTurbulence type="fractalNoise" baseFrequency="0.004 0.007" numOctaves="1" seed="11" result="lensWave" />
+                <feDisplacementMap in="SourceGraphic" in2="lensWave" scale="44" xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+            <filter id="liquid-orb-refraction" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+                <feTurbulence type="fractalNoise" baseFrequency="0.0085 0.0085" numOctaves="1" seed="5" result="orbWave" />
+                <feDisplacementMap in="SourceGraphic" in2="orbWave" scale="64" xChannelSelector="R" yChannelSelector="G" />
             </filter>
         </defs>
     </svg>
