@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $appName }} - Status Layanan</title>
+    <title>UAS Interoperabilitas - Status Layanan</title>
     <style>
         *, *::before, *::after {
             box-sizing: border-box;
@@ -1103,7 +1103,7 @@
                 <span>{{ $databaseConnected ? 'Web dan database aktif' : 'Web aktif, koneksi database bermasalah' }}</span>
             </div>
 
-            <h1>{{ $appName }}</h1>
+            <h1>UAS Interoperabilitas</h1>
             <p class="subtitle">
                 Layanan web Laravel sudah berjalan dan siap menerima request API.
             </p>
