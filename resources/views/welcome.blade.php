@@ -41,7 +41,7 @@
             display: flex;
             flex-direction: column;
             transform: translate3d(0, 0, 0);
-            animation: slime-curtain-rise 1250ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+            animation: slime-curtain-rise 2400ms cubic-bezier(0.22, 0.85, 0.32, 1) 350ms forwards;
             will-change: transform, opacity;
         }
 
@@ -49,23 +49,23 @@
             flex: 1;
             background: linear-gradient(
                 180deg,
-                rgba(255, 255, 255, 0.34) 0%,
-                rgba(255, 255, 255, 0.18) 65%,
-                rgba(255, 255, 255, 0.42) 100%
+                rgba(255, 255, 255, 0.46) 0%,
+                rgba(255, 255, 255, 0.26) 65%,
+                rgba(255, 255, 255, 0.52) 100%
             );
-            backdrop-filter: url(#liquid-refraction) blur(10px) saturate(165%) contrast(1.08);
-            -webkit-backdrop-filter: blur(10px) saturate(165%) contrast(1.08);
-            box-shadow: inset 0 -2px 6px rgba(255, 255, 255, 0.85);
+            backdrop-filter: url(#liquid-refraction) blur(14px) saturate(170%) contrast(1.08);
+            -webkit-backdrop-filter: blur(14px) saturate(170%) contrast(1.08);
+            box-shadow: inset 0 -3px 8px rgba(255, 255, 255, 0.9);
         }
 
         .slime-curtain-wave {
             width: 100%;
-            height: 140px;
+            height: 160px;
             display: block;
             margin-top: -1px;
-            filter: drop-shadow(0 12px 24px rgba(17, 19, 21, 0.18));
+            filter: drop-shadow(0 14px 28px rgba(17, 19, 21, 0.22));
             transform-origin: top center;
-            animation: slime-wave-stretch 1250ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+            animation: slime-wave-stretch 2400ms cubic-bezier(0.22, 0.85, 0.32, 1) 350ms forwards;
         }
 
         @keyframes slime-curtain-rise {
@@ -141,7 +141,7 @@
         }
 
         main.is-entering {
-            animation: card-intro-emerge 1050ms cubic-bezier(0.22, 1.22, 0.36, 1) 180ms both;
+            animation: card-intro-emerge 1800ms cubic-bezier(0.22, 1.15, 0.36, 1) 550ms both;
         }
 
         /* Main Liquid Glass Container: crystal-clear see-through with water-like light refraction */
@@ -172,7 +172,7 @@
         }
 
         main.is-entering {
-            animation: card-intro-emerge 1050ms cubic-bezier(0.22, 1.22, 0.36, 1) 180ms both;
+            animation: card-intro-emerge 1800ms cubic-bezier(0.22, 1.15, 0.36, 1) 550ms both;
         }
 
         /* Physical 3D jelly/liquid bounce of the entire card when the bubble hits */
