@@ -35,13 +35,13 @@
         /* Initial Page Load / Refresh: Liquid Glass Slime Rising Curtain (Bottom -> Top) */
         .slime-intro {
             position: fixed;
-            inset: -12% 0 -20% 0;
+            inset: -10% 0 -18% 0;
             z-index: 50;
             pointer-events: none;
             display: flex;
             flex-direction: column;
-            transform: translate3d(0, 0, 0);
-            animation: slime-curtain-rise 2400ms cubic-bezier(0.22, 0.85, 0.32, 1) 350ms forwards;
+            transform: translate3d(0, 8%, 0);
+            animation: slime-curtain-rise 2200ms cubic-bezier(0.33, 0.68, 0.26, 1) 0ms forwards;
             will-change: transform, opacity;
         }
 
@@ -65,16 +65,16 @@
             margin-top: -1px;
             filter: drop-shadow(0 14px 28px rgba(17, 19, 21, 0.22));
             transform-origin: top center;
-            animation: slime-wave-stretch 2400ms cubic-bezier(0.22, 0.85, 0.32, 1) 350ms forwards;
+            animation: slime-wave-stretch 2200ms cubic-bezier(0.33, 0.68, 0.26, 1) 0ms forwards;
         }
 
         @keyframes slime-curtain-rise {
             0% {
-                transform: translate3d(0, 0, 0);
+                transform: translate3d(0, 8%, 0);
                 opacity: 1;
             }
-            72% {
-                opacity: 0.96;
+            75% {
+                opacity: 0.94;
             }
             100% {
                 transform: translate3d(0, -118%, 0);
@@ -141,7 +141,7 @@
         }
 
         main.is-entering {
-            animation: card-intro-emerge 1800ms cubic-bezier(0.22, 1.15, 0.36, 1) 550ms both;
+            animation: card-intro-emerge 1600ms cubic-bezier(0.22, 1.15, 0.36, 1) 180ms both;
         }
 
         /* Main Liquid Glass Container: crystal-clear see-through with water-like light refraction */
@@ -172,7 +172,7 @@
         }
 
         main.is-entering {
-            animation: card-intro-emerge 1800ms cubic-bezier(0.22, 1.15, 0.36, 1) 550ms both;
+            animation: card-intro-emerge 1600ms cubic-bezier(0.22, 1.15, 0.36, 1) 180ms both;
         }
 
         /* Physical 3D jelly/liquid bounce of the entire card when the bubble hits */
