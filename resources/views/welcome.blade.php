@@ -1201,7 +1201,7 @@
                 </div>
             </div>
         </div>
-        <audio id="bg-audio" preload="auto" autoplay></audio>
+        <audio id="bg-audio" preload="auto"></audio>
     </aside>
 
     <script>
@@ -1869,8 +1869,13 @@
                 audioEl.currentTime = parseFloat(rangeEl.value) || 0;
             });
 
-            /* Start with "Please Don't Call" automatically; fallback to first gesture if browser blocks autoplay */
-            loadTrack(0, true);
+            /* Start with "Merry Christmas, Please Don't Call" automatically on first open, NOT on refresh */
+            const navEntry = performance.getEntriesByType('navigation')[0];
+            const isReload = navEntry && navEntry.type === 'reload';
+            const shouldAutoplayOnOpen = !isReload;
+            pendingAutoplay = shouldAutoplayOnOpen;
+
+            loadTrack(0, shouldAutoplayOnOpen);
 
             function unlockAutoplay() {
                 if (pendingAutoplay && audioEl.paused) {
@@ -1880,8 +1885,10 @@
                     }).catch(function () {});
                 }
             }
-            window.addEventListener('pointerdown', unlockAutoplay, { once: true });
-            window.addEventListener('keydown', unlockAutoplay, { once: true });
+            if (shouldAutoplayOnOpen) {
+                window.addEventListener('pointerdown', unlockAutoplay, { once: true });
+                window.addEventListener('keydown', unlockAutoplay, { once: true });
+            }
         })();
     </script>
 </body>
