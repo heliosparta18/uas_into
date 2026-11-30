@@ -117,3 +117,30 @@ Untuk menjalankan pengujian:
 ```bash
 php artisan test --compact
 ```
+
+---
+
+## 7. Bukti Tampilan UI Web & Penjelasan Detail
+
+Selain endpoint RESTful API (`/api/*`), proyek ini menyediakan halaman status web pada `GET /` ([routes/web.php](routes/web.php) & [resources/views/welcome.blade.php](resources/views/welcome.blade.php)) dengan gaya **Liquid Glass** untuk memverifikasi kesiapan server, koneksi database, dan health check secara visual.
+
+### A. Tampilan UI Awal (Full View)
+
+![Tampilan UI Awal](docs/screenshots/ui-overview.jpg)
+
+- **Pengecekan Server & Database Nyata:** Route `GET /` menguji koneksi PDO database (`DB::connection()->getPdo()`) serta menampilkan versi Laravel, versi PHP, dan environment aktif secara real-time.
+- **Animasi Pembuka & Latar 3D:** Saat dibuka atau di-refresh, tirai kaca bergelombang slime bergerak naik dari bawah ke atas (`2200ms`), menampakkan latar belakang landscape (`1376x768`) dengan efek *3D parallax* yang mengikuti arah gerak kursor.
+
+### B. Panel Utama Status Layanan — UAS Interoperabilitas (Kotak Kanan)
+
+![Panel Status UAS Interoperabilitas](docs/screenshots/ui-status-card.jpg)
+
+- **Refraksi Optikal & Dispersi Sudut:** Menggunakan filter SVG `<feTurbulence>` + `<feDisplacementMap>` (`#liquid-refraction`) agar objek di belakang kaca tampak membiaskan cahaya, dilengkapi kilau pelangi tipis di sudut tepi kotak serta lensa kursor interaktif yang memudar saat keluar area kartu.
+- **4-in-1 Segmented Control & Health Check:** Empat informasi runtime (`Environment`, `Database`, `Laravel`, `PHP`) digabung dalam satu bar dengan slider Liquid Glass berjejak cair (*slime trail*). Tombol **Uji Koneksi Health Check** memanggil `/up` via `fetch()`, menampilkan status HTTP beserta latensi (ms), dan memicu gelombang gelembung 3D di seluruh kotak utama.
+
+### C. Pemutar Musik & Daftar Lagu Liquid Glass (Kotak Kiri Bawah)
+
+![Pemutar Musik Liquid Glass](docs/screenshots/ui-music-player.jpg)
+
+- **Autoplay Terkontrol & Lirik Sliding:** Lagu pertama (*Merry Christmas, Please Don't Call*) otomatis diputar hanya pada kunjungan awal (tidak otomatis berputar saat halaman di-refresh). Lirik tersinkronisasi bergeser ke atas secara halus mengikuti `timeupdate` audio tanpa *flicker*, disertai *seekable progress bar* dalam format menit:detik serta detik berjalan.
+- **Daftar Lagu Sliding & Membesar:** Menekan tombol **List** membuka daftar 4 lagu (*Merry Christmas, Please Don't Call*, *Bye x Into You (Altare)*, *Magnolia*, dan *Cinderella ft. Ty Dolla $ign*) dengan animasi kartu membesar dan pil slider aktif.

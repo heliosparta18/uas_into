@@ -277,19 +277,40 @@ php artisan serve
 
 ## 8. Bukti Tampilan UI Web
 
-Halaman utama (`GET /`) menyediakan antarmuka **Liquid Glass** untuk memastikan layanan web, koneksi database, dan endpoint API berjalan dengan baik:
+Selain menyediakan endpoint RESTful API di bawah prefix `/api/*`, aplikasi ini juga dilengkapi antarmuka web pada route utama (`GET /` di [routes/web.php](routes/web.php) dan [resources/views/welcome.blade.php](resources/views/welcome.blade.php)) untuk memverifikasi secara visual bahwa server Laravel, koneksi database, dan layanan health-check berjalan dengan normal.
 
 ### A. Tampilan UI Awal (Full View)
-Menampilkan latar belakang landscape 3D parallax, panel status **UAS Interoperabilitas** di sisi kanan, dan pemutar musik Liquid Glass dengan lirik tersinkronisasi di kiri bawah.
 
 ![Tampilan UI Awal](docs/screenshots/ui-overview.jpg)
 
-### B. Panel Utama Status Layanan (Kotak Kanan)
-Menampilkan status aktif web & database, 4-in-1 *segmented control* (`Environment`, `Database`, `Laravel`, `PHP`) dengan slider Liquid Glass berjejak cair, tombol **Uji Koneksi Health Check** beranimasi tetesan air 3D, serta daftar endpoint utama API.
+**Penjelasan Teknis & Fungsional:**
+- **Verifikasi Server & Database Real-Time:** Saat route `GET /` diakses, backend menjalankan `DB::connection()->getPdo()` di dalam blok `try-catch` serta membaca versi Laravel, versi PHP, dan *environment* aktif secara langsung (tanpa data statis/palsu) untuk dikirim ke tampilan.
+- **Animasi Pembuka (*Liquid Glass Slime Intro*):** Ketika halaman pertama kali dibuka atau dimuat ulang, tirai kaca transparan dengan tepi gelombang SVG (`#slime-intro`) langsung bergerak naik dari bawah ke atas (`2200ms`, `0ms` delay) bersamaan dengan kemunculan elastis panel utama.
+- **Latar Belakang 3D Parallax:** Gambar latar [hero-bg.jpg](public/images/hero-bg.jpg) telah melalui proses rotasi dari orientasi potret ke landscape serta *upscaling* menjadi resolusi `1376x768` (16:9) agar tajam di layar desktop. Lapisan latar (`.bg-3d-layer`) bergerak dan miring secara halus dalam ruang 3D (`perspective(1200px)`, `translate3d`, `rotateX/rotateY`) mengikuti posisi kursor pengguna.
+- **Tata Letak Responsif:** Pada layar desktop, panel status diletakkan di sisi kanan dan pemutar musik di kiri bawah sehingga fokus visual latar belakang di sisi kiri-tengah tetap terjaga; pada layar kecil (`max-width: 1024px`), kedua komponen otomatis tersusun vertikal agar tetap nyaman dibaca.
+
+---
+
+### B. Panel Utama Status Layanan — UAS Interoperabilitas (Kotak Kanan)
 
 ![Panel Status UAS Interoperabilitas](docs/screenshots/ui-status-card.jpg)
 
-### C. Pemutar Musik & Daftar Lagu (Kotak Kiri Bawah)
-Menampilkan lirik tersinkronisasi yang bergeser mulus ke atas, *progress bar* dengan hitungan detik, serta daftar lagu (*Merry Christmas, Please Don't Call*, *Bye x Into You (Altare)*, *Magnolia*, dan *Cinderella ft. Ty Dolla $ign*) yang terbuka dengan animasi *sliding* dan membesar.
+**Penjelasan Teknis & Fungsional:**
+- **Efek *Liquid Glass* Refraktif & Dispersi Sudut:** Panel utama (`#glass-card`) menggunakan filter SVG `<feTurbulence>` dan `<feDisplacementMap>` (`#liquid-refraction`, `scale="44"`) yang dipadukan dengan `blur(1.2px)` ringan sehingga objek di belakang kaca tampak mengalami pembiasan cahaya seperti efek optik di balik air, ditambah tepi pelangi tipis (*chromatic prism rim*) khusus di sudut berlawanan menggunakan `mask-composite: exclude`.
+- **Kursor Lensa *Liquid Glass*:** Di dalam area panel utama, elemen `.cursor-liquid-orb` mengikuti pergerakan pointer secara halus menggunakan *linear interpolation* (`requestAnimationFrame`) dan memudar keluar (*fade out*) secara bertahap ketika kursor meninggalkan batas panel.
+- **4-in-1 Segmented Control (`Environment`, `Database`, `Laravel`, `PHP`):** Keempat informasi runtime digabungkan dalam satu bar membulat (`.meta-segmented`). Saat salah satu item dipilih, pil kaca `.meta-slider` meluncur mulus ke item target disertai jejak cairan sementara (`.meta-slider-trail`) yang meregang dan menyatu kembali.
+- **Pengujian Koneksi Langsung (`/up`) & Animasi Gelembung 3D:** Tombol abu-abu kaca **Uji Koneksi Health Check** mengirim request asinkron `fetch('/up')` ke endpoint health-check bawaan Laravel, menampilkan status HTTP beserta latensi respons dalam milidetik (`ms`), sekaligus memicu tetesan air dan gelombang gelembung 3D yang menyebar di dalam panel utama disertai reaksi goyang 3D fisik pada kotak.
+- **Ringkasan Endpoint API:** Menampilkan daftar endpoint utama (`/api/auth/register`, `/api/auth/login`, dan `/api/tasks`) sebagai referensi cepat bagi penguji API.
+
+---
+
+### C. Pemutar Musik & Daftar Lagu *Liquid Glass* (Kotak Kiri Bawah)
 
 ![Pemutar Musik Liquid Glass](docs/screenshots/ui-music-player.jpg)
+
+**Penjelasan Teknis & Fungsional:**
+- **Konsistensi Gaya *Liquid Glass*:** Kotak pemutar musik (`.music-glass`) menerapkan shader SVG `#liquid-refraction`, sudut membulat (`30px`), dan aksen dispersi pelangi sudut yang seragam dengan panel utama.
+- **Kontrol Autoplay Cerdas (Buka Pertama vs Refresh):** Menggunakan Navigation Timing API (`performance.getEntriesByType('navigation')[0].type === 'reload'`), lagu pertama **Merry Christmas, Please Don't Call** disetel untuk otomatis diputar hanya saat halaman pertama kali dibuka (`navigate`), dan tidak otomatis berputar saat halaman di-refresh (`reload`) sehingga pengguna tetap memiliki kendali penuh.
+- **Lirik Tersinkronisasi Tanpa *Flicker*:** Seluruh baris lirik dirender ke dalam `.music-lyrics-track` dan disinkronkan dengan event `timeupdate` dari elemen `<audio>`. Trek lirik hanya digeser secara vertikal (`translate3d`) ketika indeks baris aktif benar-benar berubah, menghasilkan transisi *slide* ke atas yang halus dengan gradasi *mask* di tepi atas dan bawah.
+- **Bar Durasi & Penunjuk Detik:** *Progress bar* interaktif (`<input type="range">`) memungkinkan pengguna melompat ke bagian lagu mana pun (*seeking*), disertai penunjuk waktu berjalan dalam format `menit:detik (X dtk)` dan total durasi lagu.
+- **Daftar Lagu *Sliding* & Membesar:** Menekan tombol **List** memperbesar kartu musik secara elastis dan membuka daftar 4 lagu lokal dari `public/audio/` (*Merry Christmas, Please Don't Call*, *Bye x Into You (Altare)*, *Magnolia*, dan *Cinderella ft. Ty Dolla $ign*) dengan pil slider aktif yang berpindah mulus saat lagu diganti.
