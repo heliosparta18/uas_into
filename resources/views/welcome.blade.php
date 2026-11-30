@@ -20,9 +20,33 @@
         body {
             margin: 0;
             min-height: 100vh;
+            overflow-x: hidden;
             color: var(--text-primary);
             font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
             line-height: 1.6;
+            background-color: #C9CED2;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding: 32px clamp(16px, 5vw, 64px);
+            perspective: 1200px;
+        }
+
+        /* 3D Parallax Background Stage following cursor */
+        .bg-3d-stage {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            overflow: hidden;
+            perspective: 1200px;
+            pointer-events: none;
+        }
+
+        .bg-3d-layer {
+            position: absolute;
+            inset: -5%;
+            width: 110%;
+            height: 110%;
             background-color: #C9CED2;
             background-image:
                 linear-gradient(255deg, rgba(17, 19, 21, 0.18) 0%, rgba(17, 19, 21, 0.04) 55%, rgba(17, 19, 21, 0.0) 100%),
@@ -30,11 +54,9 @@
             background-size: cover;
             background-position: center center;
             background-repeat: no-repeat;
-            background-attachment: fixed;
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            padding: 32px clamp(16px, 5vw, 64px);
+            transform: translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) scale(1.04);
+            transform-style: preserve-3d;
+            will-change: transform;
         }
 
         /* Main Liquid Glass Container: crystal-clear see-through with water-like light refraction */
@@ -60,6 +82,34 @@
                 inset 2px 0 6px rgba(255, 255, 255, 0.25),
                 inset -2px 0 6px rgba(255, 255, 255, 0.25),
                 0 28px 56px -20px rgba(17, 19, 21, 0.36);
+            transform-style: preserve-3d;
+            will-change: transform;
+        }
+
+        /* Physical 3D jelly/liquid bounce of the entire card when the bubble hits */
+        main.is-3d-wobbling {
+            animation: card-3d-liquid-bounce 1100ms cubic-bezier(0.22, 1.35, 0.36, 1);
+        }
+
+        @keyframes card-3d-liquid-bounce {
+            0% {
+                transform: perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1);
+            }
+            18% {
+                transform: perspective(1000px) rotateX(-3.2deg) rotateY(1.8deg) scale3d(1.028, 0.974, 1.03);
+            }
+            38% {
+                transform: perspective(1000px) rotateX(2.4deg) rotateY(-1.5deg) scale3d(0.985, 1.022, 0.99);
+            }
+            58% {
+                transform: perspective(1000px) rotateX(-1.3deg) rotateY(0.8deg) scale3d(1.012, 0.992, 1.01);
+            }
+            78% {
+                transform: perspective(1000px) rotateX(0.6deg) rotateY(-0.4deg) scale3d(0.997, 1.004, 1);
+            }
+            100% {
+                transform: perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1);
+            }
         }
 
         /* Specular caustic light-break sheen across the glass */
@@ -76,7 +126,7 @@
             z-index: 0;
         }
 
-        /* Full-card water ripple overlay (stays strictly inside main, never touches background) */
+        /* Full-card 3D water bubble & ripple overlay (stays strictly inside main) */
         .card-ripple-layer {
             position: absolute;
             inset: 0;
@@ -341,74 +391,78 @@
             font-weight: 600;
         }
 
-        /* Water drop & concentric liquid-glass bubbles spanning the FULL main card */
-        .water-drop {
+        /* Volumetric 3D Water Drop & 3D Liquid Glass Bubbles spanning the FULL main card */
+        .water-drop-3d {
             position: absolute;
-            width: 14px;
-            height: 20px;
-            border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%;
-            background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.35));
-            border: 1.5px solid rgba(255, 255, 255, 0.92);
-            box-shadow: 0 4px 12px rgba(255, 255, 255, 0.5);
+            width: 22px;
+            height: 28px;
+            border-radius: 50% 50% 50% 50% / 64% 64% 36% 36%;
+            background: radial-gradient(circle at 32% 28%, #FFFFFF 0%, rgba(255, 255, 255, 0.55) 38%, rgba(210, 230, 245, 0.22) 78%, rgba(255, 255, 255, 0.75) 100%);
+            border: 1.5px solid rgba(255, 255, 255, 0.95);
+            box-shadow:
+                inset -3px -4px 8px rgba(17, 19, 21, 0.14),
+                inset 3px 3px 6px rgba(255, 255, 255, 0.95),
+                0 10px 22px rgba(17, 19, 21, 0.22);
             transform: translate(-50%, -100%);
-            animation: card-drop-fall 420ms cubic-bezier(0.45, 0, 0.85, 0.5) forwards;
+            animation: card-drop-3d-fall 440ms cubic-bezier(0.45, 0, 0.85, 0.5) forwards;
         }
 
-        .water-bubble-wave {
+        .water-bubble-3d {
             position: absolute;
-            width: 36px;
-            height: 36px;
+            width: 48px;
+            height: 48px;
             border-radius: 9999px;
             border: 2px solid rgba(255, 255, 255, 0.92);
-            background: radial-gradient(
-                circle,
-                rgba(255, 255, 255, 0.04) 45%,
-                rgba(255, 255, 255, 0.28) 78%,
-                rgba(255, 255, 255, 0.55) 95%,
-                transparent 100%
-            );
+            background:
+                radial-gradient(circle at 28% 24%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.22) 22%, transparent 48%),
+                radial-gradient(circle at 72% 78%, rgba(255, 255, 255, 0.42) 0%, transparent 45%),
+                radial-gradient(circle, rgba(255, 255, 255, 0.04) 48%, rgba(255, 255, 255, 0.34) 84%, rgba(255, 255, 255, 0.65) 100%);
             box-shadow:
-                inset 0 0 18px rgba(255, 255, 255, 0.75),
-                0 0 16px rgba(255, 255, 255, 0.35);
-            transform: translate(-50%, -50%) scale(0.2);
+                inset 4px 6px 14px rgba(255, 255, 255, 0.88),
+                inset -5px -6px 14px rgba(17, 19, 21, 0.12),
+                0 8px 24px rgba(255, 255, 255, 0.35);
+            transform: translate(-50%, -50%) scale(0.18);
             opacity: 0;
-            animation: card-bubble-expand 1450ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            animation: card-bubble-3d-expand 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
 
-        .water-bubble-wave.wave-2 {
-            animation-delay: 200ms;
+        .water-bubble-3d.wave-2 {
+            animation-delay: 190ms;
         }
 
-        .water-bubble-wave.wave-3 {
-            animation-delay: 420ms;
+        .water-bubble-3d.wave-3 {
+            animation-delay: 400ms;
         }
 
-        @keyframes card-drop-fall {
+        @keyframes card-drop-3d-fall {
             0% {
-                opacity: 0.95;
-                margin-top: -40px;
-                transform: translate(-50%, -50%) scale(0.85);
+                opacity: 0.96;
+                margin-top: -54px;
+                transform: translate(-50%, -50%) scale(0.8, 1.15);
             }
-            75% {
+            72% {
                 opacity: 1;
                 margin-top: 0;
-                transform: translate(-50%, -50%) scale(1);
+                transform: translate(-50%, -50%) scale(1.05, 0.95);
             }
             100% {
                 opacity: 0;
-                margin-top: 4px;
-                transform: translate(-50%, -50%) scale(1.4, 0.45);
+                margin-top: 6px;
+                transform: translate(-50%, -50%) scale(1.65, 0.4);
             }
         }
 
-        @keyframes card-bubble-expand {
+        @keyframes card-bubble-3d-expand {
             0% {
-                opacity: 0.92;
-                transform: translate(-50%, -50%) scale(0.25);
+                opacity: 0.95;
+                transform: translate(-50%, -50%) scale(0.2);
+            }
+            45% {
+                opacity: 0.82;
             }
             100% {
                 opacity: 0;
-                transform: translate(-50%, -50%) scale(24);
+                transform: translate(-50%, -50%) scale(20);
             }
         }
 
@@ -466,7 +520,6 @@
         @media (max-width: 640px) {
             body {
                 justify-content: center;
-                background-attachment: scroll;
             }
 
             main {
@@ -486,6 +539,10 @@
     </style>
 </head>
 <body>
+    <div class="bg-3d-stage" aria-hidden="true">
+        <div class="bg-3d-layer" id="bg-3d-layer"></div>
+    </div>
+
     <!-- Subtle SVG liquid-glass displacement filter for realistic water-like refraction -->
     <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
         <defs>
@@ -567,6 +624,7 @@
 
     <script>
         (function () {
+            const bgLayer = document.getElementById('bg-3d-layer');
             const card = document.getElementById('glass-card');
             const orb = document.getElementById('cursor-liquid-orb');
             const cardRippleLayer = document.getElementById('card-ripple-layer');
@@ -577,13 +635,54 @@
             const resultBox = document.getElementById('probe-result');
             const resultText = document.getElementById('probe-text');
 
+            /* 3D Parallax Background tracking cursor across viewport */
+            let bgTargetX = 0;
+            let bgTargetY = 0;
+            let bgCurrentX = 0;
+            let bgCurrentY = 0;
+            let bgRafId = null;
+
+            function animateBackground() {
+                bgCurrentX += (bgTargetX - bgCurrentX) * 0.08;
+                bgCurrentY += (bgTargetY - bgCurrentY) * 0.08;
+
+                const moveX = bgCurrentX * -22;
+                const moveY = bgCurrentY * -14;
+                const rotY = bgCurrentX * 3.2;
+                const rotX = bgCurrentY * -2.6;
+
+                bgLayer.style.transform =
+                    'translate3d(' + moveX.toFixed(2) + 'px, ' + moveY.toFixed(2) + 'px, 0) ' +
+                    'rotateX(' + rotX.toFixed(2) + 'deg) rotateY(' + rotY.toFixed(2) + 'deg) scale(1.06)';
+
+                if (Math.abs(bgTargetX - bgCurrentX) > 0.002 || Math.abs(bgTargetY - bgCurrentY) > 0.002) {
+                    bgRafId = requestAnimationFrame(animateBackground);
+                } else {
+                    bgRafId = null;
+                }
+            }
+
+            window.addEventListener('pointermove', function (event) {
+                const nx = (event.clientX / window.innerWidth) * 2 - 1;
+                const ny = (event.clientY / window.innerHeight) * 2 - 1;
+                bgTargetX = Math.max(-1, Math.min(1, nx));
+                bgTargetY = Math.max(-1, Math.min(1, ny));
+
+                if (!bgRafId) {
+                    bgRafId = requestAnimationFrame(animateBackground);
+                }
+            });
+
+            window.addEventListener('pointerleave', function () {
+                bgTargetX = 0;
+                bgTargetY = 0;
+                if (!bgRafId) {
+                    bgRafId = requestAnimationFrame(animateBackground);
+                }
+            });
+
+            /* 4-in-1 Segmented Liquid Glass Slider */
             let activeOption = options[0];
-            let orbTargetX = -120;
-            let orbTargetY = -120;
-            let orbCurrentX = -120;
-            let orbCurrentY = -120;
-            let orbVisible = false;
-            let rafId = null;
 
             function positionSlider(targetEl) {
                 if (!targetEl) {
@@ -619,6 +718,14 @@
             });
             positionSlider(activeOption);
 
+            /* Liquid Glass Cursor Orb strictly inside main card */
+            let orbTargetX = -120;
+            let orbTargetY = -120;
+            let orbCurrentX = -120;
+            let orbCurrentY = -120;
+            let orbVisible = false;
+            let orbRafId = null;
+
             function animateOrb() {
                 orbCurrentX += (orbTargetX - orbCurrentX) * 0.22;
                 orbCurrentY += (orbTargetY - orbCurrentY) * 0.22;
@@ -626,9 +733,9 @@
                 orb.style.transform = 'translate3d(' + (orbCurrentX - 46) + 'px, ' + (orbCurrentY - 46) + 'px, 0) scale(' + scale + ')';
 
                 if (orbVisible || Math.abs(orbTargetX - orbCurrentX) > 0.4 || Math.abs(orbTargetY - orbCurrentY) > 0.4) {
-                    rafId = requestAnimationFrame(animateOrb);
+                    orbRafId = requestAnimationFrame(animateOrb);
                 } else {
-                    rafId = null;
+                    orbRafId = null;
                 }
             }
 
@@ -640,8 +747,8 @@
                 orbCurrentY = orbTargetY;
                 orbVisible = true;
                 orb.classList.add('is-visible');
-                if (!rafId) {
-                    rafId = requestAnimationFrame(animateOrb);
+                if (!orbRafId) {
+                    orbRafId = requestAnimationFrame(animateOrb);
                 }
             });
 
@@ -653,8 +760,8 @@
                     orbVisible = true;
                     orb.classList.add('is-visible');
                 }
-                if (!rafId) {
-                    rafId = requestAnimationFrame(animateOrb);
+                if (!orbRafId) {
+                    orbRafId = requestAnimationFrame(animateOrb);
                 }
             });
 
@@ -663,6 +770,7 @@
                 orb.classList.remove('is-visible');
             });
 
+            /* 3D Bubble Ripple + Physical 3D Card Wobble */
             function triggerFullCardWaterRipple() {
                 cardRippleLayer.innerHTML = '';
 
@@ -672,14 +780,20 @@
                 const originY = (boxRect.top - cardRect.top) + (boxRect.height / 2);
 
                 const drop = document.createElement('span');
-                drop.className = 'water-drop';
+                drop.className = 'water-drop-3d';
                 drop.style.left = originX + 'px';
                 drop.style.top = originY + 'px';
                 cardRippleLayer.appendChild(drop);
 
+                setTimeout(function () {
+                    card.classList.remove('is-3d-wobbling');
+                    void card.offsetWidth;
+                    card.classList.add('is-3d-wobbling');
+                }, 260);
+
                 ['wave-1', 'wave-2', 'wave-3'].forEach(function (waveClass) {
                     const wave = document.createElement('span');
-                    wave.className = 'water-bubble-wave ' + waveClass;
+                    wave.className = 'water-bubble-3d ' + waveClass;
                     wave.style.left = originX + 'px';
                     wave.style.top = originY + 'px';
                     setTimeout(function () {
