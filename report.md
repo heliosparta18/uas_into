@@ -2,7 +2,7 @@
 
 ## 1. Ringkasan Proyek
 
-Proyek ini adalah implementasi **RESTful API Manajemen Tugas (Task Management API)** menggunakan **Laravel 13**, **Laravel Sanctum**, dan **Pest PHP**. Proyek ini dirancang sebagai pengembangan yang berbeda secara arsitektural maupun domain dari repository lama (*Blog API*), dengan fokus pada pemisahan tanggung jawab (*separation of concerns*), validasi terstruktur, otorisasi berbasis Policy dan peran (*role-based*), serta cakupan pengujian otomatis (Unit Testing dan Integration Testing).
+Proyek ini adalah implementasi **RESTful API Manajemen Tugas (Task Management API)** menggunakan **Laravel 13**, **Laravel Sanctum**, dan **Pest PHP**. Proyek ini dirancang sebagai pengembangan yang berbeda secara arsitektural maupun domain dari repository lama (*Blog API*), dengan fokus pada pemisahan tanggung jawab (*separation of concerns*), validasi terstruktur, otorisasi berbasis Policy dan peran (*role-based*), serta cakupan pengujian otomatis (Integration Testing dan Unit Testing).
 
 ---
 
@@ -49,9 +49,10 @@ Semua endpoint di bawah ini dilindungi middleware `auth:sanctum` dan diotorisasi
 ## 4. Implementasi 6 Komponen Wajib
 
 ### 1. Authentikasi
-Diimplementasikan pada [AuthController.php](app/Http/Controllers/Api/AuthController.php) menggunakan **Laravel Sanctum** (`HasApiTokens` pada model `User`).
+Diimplementasikan pada [AuthController.php](app/Http/Controllers/Api/AuthController.php) menggunakan **Laravel Sanctum** (`HasApiTokens` pada [User.php](app/Models/User.php)):
 - `register` membuat user dengan password ter-hash (`Hash::make`), role default `member`, serta menerbitkan token awal.
 - `login` memverifikasi kredensial menggunakan `Hash::check` dan menerbitkan `personal_access_tokens` dengan cakupan `abilities` yang diminta (atau seluruh ability standar jika tidak dispesifikasikan).
+- `me` mengembalikan profil user beserta abilities token aktif.
 - `logout` dan `logoutAll` mencabut token aktif sehingga token tidak dapat digunakan kembali.
 
 ### 2. Otorisasi
@@ -88,7 +89,7 @@ Unit testing berada di `tests/Unit/` untuk menguji logika domain dan otorisasi s
 
 ## 5. Hasil Pengujian
 
-Pengujian dijalankan setelah seluruh perubahan selesai menggunakan perintah:
+Pengujian dijalankan menggunakan perintah:
 
 ```bash
 php artisan test --compact
@@ -114,5 +115,5 @@ php artisan serve
 Untuk menjalankan pengujian:
 
 ```bash
-php artisan test
+php artisan test --compact
 ```
