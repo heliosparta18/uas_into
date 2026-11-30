@@ -126,6 +126,35 @@
             z-index: 0;
         }
 
+        /* Subtle chromatic prism dispersion only at opposite corners of the main rim */
+        main::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 2px;
+            background: conic-gradient(
+                from 215deg at 50% 50%,
+                rgba(255, 255, 255, 0.72) 0deg,
+                rgba(56, 189, 248, 0.58) 18deg,
+                rgba(192, 132, 252, 0.52) 34deg,
+                rgba(244, 114, 182, 0.46) 48deg,
+                rgba(255, 255, 255, 0.62) 68deg,
+                rgba(255, 255, 255, 0.36) 165deg,
+                rgba(251, 146, 60, 0.42) 196deg,
+                rgba(52, 211, 153, 0.48) 212deg,
+                rgba(96, 165, 250, 0.54) 228deg,
+                rgba(255, 255, 255, 0.68) 250deg,
+                rgba(255, 255, 255, 0.72) 360deg
+            );
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            mask-composite: exclude;
+            pointer-events: none;
+            z-index: 1;
+        }
+
         /* Full-card 3D water bubble & ripple overlay (stays strictly inside main) */
         .card-ripple-layer {
             position: absolute;
