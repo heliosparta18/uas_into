@@ -247,6 +247,7 @@
         /* Unified 4-in-1 Liquid Glass Segmented Bar (very rounded corners) */
         .meta-segmented {
             position: relative;
+            overflow: hidden;
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 4px;
@@ -261,6 +262,62 @@
                 inset 0 1.5px 2px rgba(255, 255, 255, 0.82),
                 inset 0 -1px 2px rgba(255, 255, 255, 0.28),
                 0 10px 24px -12px rgba(17, 19, 21, 0.24);
+        }
+
+        /* Subtle corner chromatic prism rim on the 4-in-1 segmented box */
+        .meta-segmented::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 1.5px;
+            background: conic-gradient(
+                from 215deg at 50% 50%,
+                rgba(255, 255, 255, 0.72) 0deg,
+                rgba(56, 189, 248, 0.56) 18deg,
+                rgba(192, 132, 252, 0.50) 34deg,
+                rgba(244, 114, 182, 0.44) 48deg,
+                rgba(255, 255, 255, 0.62) 68deg,
+                rgba(255, 255, 255, 0.34) 165deg,
+                rgba(251, 146, 60, 0.40) 196deg,
+                rgba(52, 211, 153, 0.46) 212deg,
+                rgba(96, 165, 250, 0.52) 228deg,
+                rgba(255, 255, 255, 0.68) 250deg,
+                rgba(255, 255, 255, 0.72) 360deg
+            );
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            mask-composite: exclude;
+            pointer-events: none;
+            z-index: 3;
+        }
+
+        /* Slime / Liquid Trail behind the sliding pill */
+        .meta-slider-trail {
+            position: absolute;
+            top: 6px;
+            left: 6px;
+            border-radius: 20px;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0;
+            background: linear-gradient(
+                145deg,
+                rgba(255, 255, 255, 0.42) 0%,
+                rgba(255, 255, 255, 0.16) 55%,
+                rgba(255, 255, 255, 0.32) 100%
+            );
+            backdrop-filter: blur(2px) contrast(1.06) saturate(145%);
+            -webkit-backdrop-filter: blur(2px) contrast(1.06) saturate(145%);
+            border: 1px solid rgba(255, 255, 255, 0.72);
+            box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.85);
+            transition:
+                transform 620ms cubic-bezier(0.16, 1, 0.3, 1),
+                width 620ms cubic-bezier(0.16, 1, 0.3, 1),
+                height 620ms cubic-bezier(0.16, 1, 0.3, 1),
+                opacity 380ms ease;
+            will-change: transform, width, height, opacity;
         }
 
         /* Sliding Liquid Glass Pill */
@@ -285,9 +342,9 @@
                 inset 0 -1.5px 2px rgba(255, 255, 255, 0.4),
                 0 8px 20px -6px rgba(17, 19, 21, 0.22);
             transition:
-                transform 460ms cubic-bezier(0.22, 1.24, 0.36, 1),
-                width 460ms cubic-bezier(0.22, 1.24, 0.36, 1),
-                height 460ms cubic-bezier(0.22, 1.24, 0.36, 1);
+                transform 520ms cubic-bezier(0.19, 1.15, 0.32, 1),
+                width 520ms cubic-bezier(0.19, 1.15, 0.32, 1),
+                height 520ms cubic-bezier(0.19, 1.15, 0.32, 1);
             will-change: transform, width, height;
         }
 
@@ -598,6 +655,7 @@
             </p>
 
             <section class="meta-segmented" id="meta-segmented" aria-label="Informasi runtime server">
+                <div class="meta-slider-trail" id="meta-slider-trail" aria-hidden="true"></div>
                 <div class="meta-slider" id="meta-slider" aria-hidden="true"></div>
                 <button type="button" class="meta-option is-active" data-index="0">
                     <span class="meta-label">Environment</span>
@@ -658,6 +716,7 @@
             const orb = document.getElementById('cursor-liquid-orb');
             const cardRippleLayer = document.getElementById('card-ripple-layer');
             const segmented = document.getElementById('meta-segmented');
+            const sliderTrail = document.getElementById('meta-slider-trail');
             const slider = document.getElementById('meta-slider');
             const options = Array.from(segmented.querySelectorAll('.meta-option'));
             const button = document.getElementById('check-health-btn');
@@ -710,35 +769,80 @@
                 }
             });
 
-            /* 4-in-1 Segmented Liquid Glass Slider */
+            /* 4-in-1 Segmented Liquid Glass Slider with slime trail */
             let activeOption = options[0];
+            let trailTimeout = null;
 
-            function positionSlider(targetEl) {
+            function getOptionBox(targetEl) {
+                const segRect = segmented.getBoundingClientRect();
+                const elRect = targetEl.getBoundingClientRect();
+
+                return {
+                    x: elRect.left - segRect.left - 6,
+                    y: elRect.top - segRect.top - 6,
+                    width: elRect.width,
+                    height: elRect.height,
+                };
+            }
+
+            function positionSlider(targetEl, prevEl) {
                 if (!targetEl) {
                     return;
                 }
 
-                const segRect = segmented.getBoundingClientRect();
-                const elRect = targetEl.getBoundingClientRect();
-                const x = elRect.left - segRect.left - 6;
-                const y = elRect.top - segRect.top - 6;
+                const nextBox = getOptionBox(targetEl);
 
-                slider.style.width = elRect.width + 'px';
-                slider.style.height = elRect.height + 'px';
-                slider.style.transform = 'translate3d(' + x + 'px, ' + y + 'px, 0)';
+                if (prevEl && prevEl !== targetEl) {
+                    const prevBox = getOptionBox(prevEl);
+                    const minX = Math.min(prevBox.x, nextBox.x);
+                    const minY = Math.min(prevBox.y, nextBox.y);
+                    const maxX = Math.max(prevBox.x + prevBox.width, nextBox.x + nextBox.width);
+                    const maxY = Math.max(prevBox.y + prevBox.height, nextBox.y + nextBox.height);
+
+                    clearTimeout(trailTimeout);
+                    sliderTrail.style.transition = 'none';
+                    sliderTrail.style.width = (maxX - minX) + 'px';
+                    sliderTrail.style.height = (maxY - minY) + 'px';
+                    sliderTrail.style.transform = 'translate3d(' + minX + 'px, ' + minY + 'px, 0)';
+                    sliderTrail.style.opacity = '0.9';
+                    void sliderTrail.offsetWidth;
+
+                    sliderTrail.style.transition =
+                        'transform 620ms cubic-bezier(0.16, 1, 0.3, 1), ' +
+                        'width 620ms cubic-bezier(0.16, 1, 0.3, 1), ' +
+                        'height 620ms cubic-bezier(0.16, 1, 0.3, 1), ' +
+                        'opacity 380ms ease 220ms';
+                    sliderTrail.style.width = nextBox.width + 'px';
+                    sliderTrail.style.height = nextBox.height + 'px';
+                    sliderTrail.style.transform = 'translate3d(' + nextBox.x + 'px, ' + nextBox.y + 'px, 0)';
+                    sliderTrail.style.opacity = '0';
+
+                    trailTimeout = setTimeout(function () {
+                        sliderTrail.style.opacity = '0';
+                    }, 640);
+                } else {
+                    sliderTrail.style.width = nextBox.width + 'px';
+                    sliderTrail.style.height = nextBox.height + 'px';
+                    sliderTrail.style.transform = 'translate3d(' + nextBox.x + 'px, ' + nextBox.y + 'px, 0)';
+                }
+
+                slider.style.width = nextBox.width + 'px';
+                slider.style.height = nextBox.height + 'px';
+                slider.style.transform = 'translate3d(' + nextBox.x + 'px, ' + nextBox.y + 'px, 0)';
             }
 
             options.forEach(function (opt) {
                 opt.addEventListener('click', function () {
+                    const prevOption = activeOption;
                     activeOption.classList.remove('is-active');
                     activeOption = opt;
                     activeOption.classList.add('is-active');
 
                     slider.classList.add('is-sliding');
-                    positionSlider(activeOption);
+                    positionSlider(activeOption, prevOption);
                     setTimeout(function () {
                         slider.classList.remove('is-sliding');
-                    }, 460);
+                    }, 520);
                 });
             });
 
