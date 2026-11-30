@@ -1155,7 +1155,7 @@
                         Play
                     </button>
                     <div class="music-meta">
-                        <div class="music-title" id="music-title">Please Don't Call</div>
+                        <div class="music-title" id="music-title">Merry Christmas, Please Don't Call</div>
                         <div class="music-artist" id="music-artist">Bleachers</div>
                     </div>
                 </div>
@@ -1447,7 +1447,7 @@
             /* Liquid Glass Music Player + Synced Lyrics + Sliding Expanding Playlist */
             const tracks = [
                 {
-                    title: "Please Don't Call",
+                    title: "Merry Christmas, Please Don't Call",
                     artist: "Bleachers",
                     src: "{{ asset('audio/please-dont-call.mp3') }}",
                     durationLabel: "4:15",
@@ -1472,8 +1472,8 @@
                     ]
                 },
                 {
-                    title: "Into You",
-                    artist: "Ariana Grande",
+                    title: "Bye x Into You (Altare)",
+                    artist: "Altare",
                     src: "{{ asset('audio/into-you.mp3') }}",
                     durationLabel: "4:04",
                     lyrics: [
@@ -1493,7 +1493,7 @@
                     ]
                 },
                 {
-                    title: "The Words You Long To Hear",
+                    title: "Magnolia",
                     artist: "Track 03",
                     src: "{{ asset('audio/the-words-you-long-to-hear.mp3') }}",
                     durationLabel: "4:14",
@@ -1512,7 +1512,7 @@
                     ]
                 },
                 {
-                    title: "Cinderella",
+                    title: "Cinderella ft. Ty Dolla $ign",
                     artist: "Future, Metro Boomin & Travis Scott",
                     src: "{{ asset('audio/cinderella.mp3') }}",
                     durationLabel: "8:00",
