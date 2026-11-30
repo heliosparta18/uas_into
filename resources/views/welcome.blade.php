@@ -868,37 +868,50 @@
             text-shadow: 0 1px 8px rgba(255, 255, 255, 0.75);
         }
 
-        /* Synced Lyrics Box */
+        /* Synced Lyrics Box (smooth vertical slide, zero flicker) */
         .music-lyrics {
+            position: relative;
             margin: 8px 0 12px;
             padding: 10px 14px;
             border-radius: 18px;
             background: linear-gradient(145deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.1) 100%);
             border: 1px solid rgba(255, 255, 255, 0.62);
             box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8);
-            min-height: 58px;
+            height: 74px;
+            overflow: hidden;
+            -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+            mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+        }
+
+        .music-lyrics-track {
             display: flex;
             flex-direction: column;
-            justify-content: center;
-            gap: 2px;
+            gap: 6px;
+            transition: transform 540ms cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: transform;
         }
 
-        .lyric-current {
-            font-size: 0.875rem;
-            font-weight: 700;
-            color: var(--text-primary);
-            line-height: 1.35;
-            text-shadow: 0 1px 10px rgba(255, 255, 255, 0.85);
-            transition: opacity 240ms ease, transform 240ms ease;
-        }
-
-        .lyric-next {
-            font-size: 0.75rem;
+        .lyric-line {
+            font-size: 0.84rem;
             font-weight: 500;
             color: var(--text-secondary);
-            opacity: 0.82;
-            line-height: 1.3;
+            opacity: 0.52;
+            line-height: 1.32;
             text-shadow: 0 1px 8px rgba(255, 255, 255, 0.75);
+            transform-origin: left center;
+            transform: scale(0.97);
+            transition:
+                opacity 380ms ease,
+                transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+                color 300ms ease;
+        }
+
+        .lyric-line.is-active {
+            font-weight: 700;
+            color: var(--text-primary);
+            opacity: 1;
+            transform: scale(1);
+            text-shadow: 0 1px 10px rgba(255, 255, 255, 0.88);
         }
 
         /* Progress Bar + Seconds */
@@ -1168,9 +1181,8 @@
                 </button>
             </div>
 
-            <div class="music-lyrics" aria-live="polite">
-                <div class="lyric-current" id="lyric-current">Memuat lirik lagu...</div>
-                <div class="lyric-next" id="lyric-next"></div>
+            <div class="music-lyrics" id="music-lyrics" aria-live="polite">
+                <div class="music-lyrics-track" id="music-lyrics-track"></div>
             </div>
 
             <div class="music-progress-wrap">
@@ -1690,8 +1702,7 @@
             const listBtn = document.getElementById('music-list-btn');
             const titleEl = document.getElementById('music-title');
             const artistEl = document.getElementById('music-artist');
-            const lyricCurrentEl = document.getElementById('lyric-current');
-            const lyricNextEl = document.getElementById('lyric-next');
+            const lyricTrackEl = document.getElementById('music-lyrics-track');
             const rangeEl = document.getElementById('music-range');
             const currentTimeEl = document.getElementById('music-current-time');
             const durationTimeEl = document.getElementById('music-duration-time');
@@ -1700,6 +1711,8 @@
 
             let currentTrackIndex = 0;
             let playlistButtons = [];
+            let lyricLineEls = [];
+            let lastLyricIndex = -1;
             let pendingAutoplay = true;
 
             function formatTime(seconds) {
@@ -1721,6 +1734,20 @@
                 playlistSlider.style.transform = 'translate3d(0, ' + top + 'px, 0)';
             }
 
+            function renderLyricsList(lyrics) {
+                lyricTrackEl.innerHTML = '';
+                lyricLineEls = [];
+                lastLyricIndex = -1;
+
+                lyrics.forEach(function (entry) {
+                    const line = document.createElement('div');
+                    line.className = 'lyric-line';
+                    line.textContent = entry[1];
+                    lyricTrackEl.appendChild(line);
+                    lyricLineEls.push(line);
+                });
+            }
+
             function updateLyricsDisplay(timeSec) {
                 const lyrics = tracks[currentTrackIndex].lyrics;
                 let activeIdx = 0;
@@ -1731,8 +1758,22 @@
                         break;
                     }
                 }
-                lyricCurrentEl.textContent = lyrics[activeIdx][1];
-                lyricNextEl.textContent = lyrics[activeIdx + 1] ? lyrics[activeIdx + 1][1] : '';
+
+                if (activeIdx === lastLyricIndex) {
+                    return;
+                }
+
+                if (lastLyricIndex >= 0 && lyricLineEls[lastLyricIndex]) {
+                    lyricLineEls[lastLyricIndex].classList.remove('is-active');
+                }
+                lastLyricIndex = activeIdx;
+
+                const activeLine = lyricLineEls[activeIdx];
+                if (activeLine) {
+                    activeLine.classList.add('is-active');
+                    const offset = Math.max(0, activeLine.offsetTop - 10);
+                    lyricTrackEl.style.transform = 'translate3d(0, -' + offset + 'px, 0)';
+                }
             }
 
             function loadTrack(index, shouldPlay) {
@@ -1744,6 +1785,7 @@
                 durationTimeEl.textContent = track.durationLabel;
                 currentTimeEl.textContent = '0:00 (0 dtk)';
                 rangeEl.value = 0;
+                renderLyricsList(track.lyrics);
                 updateLyricsDisplay(0);
                 positionPlaylistSlider(index);
 
