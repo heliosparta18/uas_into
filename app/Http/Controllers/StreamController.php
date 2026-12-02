@@ -95,57 +95,64 @@ class StreamController extends Controller
     private function proxyRemoteWithRange(Request $request, string $remoteUrl): StreamedResponse|JsonResponse
     {
         $rangeHeader = $request->header('Range');
-        $probeHeaders = ['User-Agent: DYSA-Audio-Proxy/1.0'];
+        $reqHeaders = ['User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'];
         if (is_string($rangeHeader) && $rangeHeader !== '') {
-            $probeHeaders[] = "Range: {$rangeHeader}";
+            $reqHeaders[] = "Range: {$rangeHeader}";
+        } else {
+            $reqHeaders[] = 'Range: bytes=0-';
         }
 
-        // Probe upstream headers first to forward status, Content-Type, Content-Length, and Content-Range.
-        $chHead = curl_init($remoteUrl);
-        curl_setopt_array($chHead, [
-            CURLOPT_NOBODY => true,
+        // Probe first byte-range via GET (avoids YouTube/googlevideo 403 on HEAD requests).
+        $chProbe = curl_init($remoteUrl);
+        curl_setopt_array($chProbe, [
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 10,
-            CURLOPT_HTTPHEADER => $probeHeaders,
+            CURLOPT_TIMEOUT => 12,
+            CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Range: bytes=0-1'],
             CURLOPT_HEADER => true,
         ]);
-        curl_exec($chHead);
-        $status = (int) curl_getinfo($chHead, CURLINFO_HTTP_CODE);
-        $contentType = curl_getinfo($chHead, CURLINFO_CONTENT_TYPE) ?: 'audio/mpeg';
-        $contentLength = (int) curl_getinfo($chHead, CURLINFO_CONTENT_LENGTH_DOWNLOAD);
-        $effectiveUrl = curl_getinfo($chHead, CURLINFO_EFFECTIVE_URL) ?: $remoteUrl;
-        curl_close($chHead);
+        $probeRaw = curl_exec($chProbe);
+        $status = (int) curl_getinfo($chProbe, CURLINFO_HTTP_CODE);
+        $contentType = curl_getinfo($chProbe, CURLINFO_CONTENT_TYPE) ?: 'audio/mp4';
+        $effectiveUrl = curl_getinfo($chProbe, CURLINFO_EFFECTIVE_URL) ?: $remoteUrl;
+        curl_close($chProbe);
 
         if ($status >= 400 || $status === 0) {
             return response()->json(['message' => 'Gagal mengakses stream audio eksternal.'], 502);
         }
 
+        $totalSize = null;
+        if (is_string($probeRaw) && preg_match('/Content-Range:\s*bytes\s+\d+-\d+\/(\d+)/i', $probeRaw, $m)) {
+            $totalSize = (int) $m[1];
+        }
+
+        $respStatus = (is_string($rangeHeader) && $rangeHeader !== '' && $totalSize !== null) ? 206 : 200;
         $respHeaders = [
-            'Content-Type' => str_contains($contentType, 'audio') || str_contains($contentType, 'mp4') ? $contentType : 'audio/mpeg',
+            'Content-Type' => str_contains($contentType, 'audio') || str_contains($contentType, 'mp4') ? $contentType : 'audio/mp4',
             'Accept-Ranges' => 'bytes',
             'Access-Control-Allow-Origin' => '*',
             'Access-Control-Expose-Headers' => 'Content-Range, Accept-Ranges, Content-Length',
             'Cache-Control' => 'public, max-age=3600',
         ];
 
-        if ($contentLength > 0) {
-            $respHeaders['Content-Length'] = (string) $contentLength;
+        if ($totalSize !== null) {
+            if ($respStatus === 206 && preg_match('/bytes=(\d+)-(\d*)/', (string) $rangeHeader, $rm)) {
+                $start = (int) $rm[1];
+                $end = $rm[2] !== '' ? min((int) $rm[2], $totalSize - 1) : ($totalSize - 1);
+                $respHeaders['Content-Range'] = "bytes {$start}-{$end}/{$totalSize}";
+                $respHeaders['Content-Length'] = (string) max(0, ($end - $start) + 1);
+            } else {
+                $respHeaders['Content-Length'] = (string) $totalSize;
+            }
         }
 
-        if ($status === 206 && is_string($rangeHeader) && preg_match('/bytes=(\d+)-(\d*)/', $rangeHeader, $m) && $contentLength > 0) {
-            $start = (int) $m[1];
-            $end = $m[2] !== '' ? (int) $m[2] : ($start + $contentLength - 1);
-            $respHeaders['Content-Range'] = "bytes {$start}-{$end}/*";
-        }
-
-        return response()->stream(function () use ($effectiveUrl, $probeHeaders): void {
+        return response()->stream(function () use ($effectiveUrl, $reqHeaders): void {
             $ch = curl_init($effectiveUrl);
             curl_setopt_array($ch, [
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_TIMEOUT => 0,
-                CURLOPT_CONNECTTIMEOUT => 10,
-                CURLOPT_HTTPHEADER => $probeHeaders,
+                CURLOPT_CONNECTTIMEOUT => 12,
+                CURLOPT_HTTPHEADER => $reqHeaders,
                 CURLOPT_WRITEFUNCTION => function ($chHandle, string $data): int {
                     echo $data;
                     if (ob_get_level() > 0) {
@@ -158,6 +165,6 @@ class StreamController extends Controller
             ]);
             curl_exec($ch);
             curl_close($ch);
-        }, $status === 206 ? 206 : 200, $respHeaders);
+        }, $respStatus, $respHeaders);
     }
 }

@@ -60,31 +60,75 @@ class MetadataFetcherService
     }
 
     /**
-     * Fetch synchronized LRC lyrics from LRCLIB API.
+     * Fetch synchronized LRC lyrics from LRCLIB (/api/get + /api/search) with Lyrics.ovh fallback.
      */
     public function fetchLrcLyrics(string $title, string $artist): ?string
     {
+        $cleanTitle = trim((string) preg_replace('/\s*[\(\[].*?[\)\]]|\s*-\s*(remaster|single|live|feat\.|ft\.).*/i', '', $title));
+        $cleanArtist = trim((string) preg_replace('/\s*(feat\.|ft\.|&|,).*/i', '', $artist));
+
+        foreach ([[$title, $artist], [$cleanTitle, $cleanArtist]] as [$t, $a]) {
+            if ($t === '' || $a === '') {
+                continue;
+            }
+
+            try {
+                $response = Http::timeout(6)->get('https://lrclib.net/api/get', [
+                    'track_name' => $t,
+                    'artist_name' => $a,
+                ]);
+
+                if ($response->successful()) {
+                    $synced = $response->json('syncedLyrics');
+                    if (is_string($synced) && trim($synced) !== '') {
+                        return $synced;
+                    }
+                    $plain = $response->json('plainLyrics');
+                    if (is_string($plain) && trim($plain) !== '') {
+                        return $plain;
+                    }
+                }
+            } catch (Throwable) {
+                // Continue to search fallback
+            }
+        }
+
+        // Fallback 1: LRCLIB fuzzy search (/api/search)
         try {
-            $response = Http::timeout(5)->get('https://lrclib.net/api/get', [
-                'track_name' => $title,
-                'artist_name' => $artist,
+            $search = Http::timeout(6)->get('https://lrclib.net/api/search', [
+                'q' => trim("{$cleanArtist} {$cleanTitle}"),
             ]);
 
-            if (! $response->successful()) {
-                return null;
+            if ($search->successful() && is_array($search->json())) {
+                foreach ($search->json() as $item) {
+                    if (! empty($item['syncedLyrics'])) {
+                        return (string) $item['syncedLyrics'];
+                    }
+                }
+                foreach ($search->json() as $item) {
+                    if (! empty($item['plainLyrics'])) {
+                        return (string) $item['plainLyrics'];
+                    }
+                }
             }
+        } catch (Throwable) {
+            // Continue to lyrics.ovh fallback
+        }
 
-            $synced = $response->json('syncedLyrics');
-            if (is_string($synced) && trim($synced) !== '') {
-                return $synced;
+        // Fallback 2: Lyrics.ovh full plain lyrics
+        try {
+            $ovh = Http::timeout(6)->get('https://api.lyrics.ovh/v1/'.rawurlencode($cleanArtist).'/'.rawurlencode($cleanTitle));
+            if ($ovh->successful()) {
+                $lyrics = $ovh->json('lyrics');
+                if (is_string($lyrics) && trim($lyrics) !== '') {
+                    return trim($lyrics);
+                }
             }
-
-            $plain = $response->json('plainLyrics');
-
-            return is_string($plain) && trim($plain) !== '' ? $plain : null;
         } catch (Throwable) {
             return null;
         }
+
+        return null;
     }
 
     /**
