@@ -129,26 +129,6 @@
             gap: 12px;
         }
 
-        .cursor-liquid-orb {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 84px;
-            height: 84px;
-            border-radius: 9999px;
-            pointer-events: none;
-            z-index: 40;
-            opacity: 0;
-            background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.14) 48%, rgba(255, 255, 255, 0.3) 100%);
-            backdrop-filter: url(#liquid-orb-refraction) blur(0.6px) contrast(1.14) brightness(1.08);
-            -webkit-backdrop-filter: blur(0.6px) contrast(1.14) brightness(1.08);
-            border: 1.5px solid rgba(255, 255, 255, 0.85);
-            transition: opacity 360ms ease;
-            will-change: transform, opacity;
-        }
-
-        .cursor-liquid-orb.is-visible { opacity: 1; }
-
         .topbar {
             padding: 12px 20px;
             display: flex;
@@ -312,6 +292,66 @@
             align-items: center;
             gap: 10px;
         }
+
+        .track-row-dur {
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Right-Click Liquid Glass Context Menu */
+        .context-menu {
+            position: fixed;
+            z-index: 70;
+            min-width: 205px;
+            padding: 6px;
+            border-radius: 18px;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.48) 100%);
+            backdrop-filter: blur(16px) saturate(160%);
+            -webkit-backdrop-filter: blur(16px) saturate(160%);
+            border: 1.5px solid rgba(255, 255, 255, 0.88);
+            box-shadow: 0 18px 36px -12px rgba(17, 19, 21, 0.35);
+            display: none;
+            gap: 3px;
+        }
+
+        .context-menu.is-open { display: grid; }
+
+        .context-item {
+            appearance: none;
+            width: 100%;
+            border: 0;
+            background: transparent;
+            border-radius: 12px;
+            padding: 8px 12px;
+            text-align: left;
+            font: inherit;
+            font-size: 0.83rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            cursor: pointer;
+        }
+
+        .context-item:hover { background: rgba(255, 255, 255, 0.65); }
+
+        .icon-btn {
+            appearance: none;
+            border: 1px solid rgba(255, 255, 255, 0.78);
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.24) 100%);
+            color: var(--text-primary);
+            border-radius: 9999px;
+            width: 34px;
+            height: 34px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 200ms ease;
+        }
+
+        .icon-btn:hover { transform: scale(1.06); }
 
         .track-play-area {
             appearance: none;
@@ -600,14 +640,8 @@
                 <feTurbulence type="fractalNoise" baseFrequency="0.004 0.007" numOctaves="1" seed="11" result="lensWave" />
                 <feDisplacementMap in="SourceGraphic" in2="lensWave" scale="44" xChannelSelector="R" yChannelSelector="G" />
             </filter>
-            <filter id="liquid-orb-refraction" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
-                <feTurbulence type="fractalNoise" baseFrequency="0.0085 0.0085" numOctaves="1" seed="5" result="orbWave" />
-                <feDisplacementMap in="SourceGraphic" in2="orbWave" scale="60" xChannelSelector="R" yChannelSelector="G" />
-            </filter>
         </defs>
     </svg>
-
-    <div class="cursor-liquid-orb" id="cursor-liquid-orb" aria-hidden="true"></div>
 
     <div class="app-shell" id="app-shell">
         <header class="glass-panel topbar">
@@ -673,11 +707,18 @@
 
             <div class="player-right">
                 <button type="button" class="mini-btn" id="queue-open-btn">Antrian (0)</button>
-                <button type="button" class="mini-btn" id="mute-btn" aria-label="Mute atau unmute audio">Mute</button>
+                <button type="button" class="icon-btn" id="mute-btn" aria-label="Mute atau unmute audio" title="Mute / Unmute"></button>
                 <input type="range" class="glass-range" id="volume-range" min="0" max="1" value="0.9" step="0.01" style="max-width: 96px;" aria-label="Volume">
                 <span class="vol-label" id="volume-label">90%</span>
             </div>
         </footer>
+    </div>
+
+    <div class="context-menu" id="track-context-menu" role="menu" aria-label="Menu aksi lagu">
+        <button type="button" class="context-item" data-action="play">Putar Sekarang</button>
+        <button type="button" class="context-item" data-action="queue">Tambah ke Antrian</button>
+        <button type="button" class="context-item" data-action="playlist">Masukkan ke Playlist</button>
+        <button type="button" class="context-item" data-action="artist">Lihat Info Artis</button>
     </div>
 
     <div class="glass-modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -858,8 +899,6 @@
             let lastLyricIndex = -1;
 
             const bgLayer = document.getElementById('bg-3d-layer');
-            const shell = document.getElementById('app-shell');
-            const orb = document.getElementById('cursor-liquid-orb');
             const playlistCreateForm = document.getElementById('playlist-create-form');
             const newPlaylistInput = document.getElementById('new-playlist-name');
             const playlistChips = document.getElementById('playlist-chips');
@@ -889,6 +928,11 @@
             const modalTitle = document.getElementById('modal-title');
             const modalBody = document.getElementById('modal-body');
             const modalCloseBtn = document.getElementById('modal-close-btn');
+            const contextMenu = document.getElementById('track-context-menu');
+            let contextTrackIndex = 0;
+
+            const SOUND_ON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+            const SOUND_MUTE_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
 
             function savePlaylists() {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(customPlaylists));
@@ -912,9 +956,54 @@
                 modalBackdrop.classList.remove('is-open');
             }
 
+            function closeContextMenu() {
+                contextMenu.classList.remove('is-open');
+            }
+
+            function openContextMenu(x, y, trackIdx) {
+                contextTrackIndex = trackIdx;
+                contextMenu.classList.add('is-open');
+                const maxX = window.innerWidth - contextMenu.offsetWidth - 12;
+                const maxY = window.innerHeight - contextMenu.offsetHeight - 12;
+                contextMenu.style.left = Math.max(12, Math.min(x, maxX)) + 'px';
+                contextMenu.style.top = Math.max(12, Math.min(y, maxY)) + 'px';
+            }
+
+            contextMenu.addEventListener('click', function (e) {
+                const action = e.target.getAttribute('data-action');
+                if (!action) { return; }
+                closeContextMenu();
+                if (action === 'play') {
+                    loadTrack(contextTrackIndex, true);
+                } else if (action === 'queue') {
+                    queue.push(contextTrackIndex);
+                    updateQueueButton();
+                } else if (action === 'playlist') {
+                    showAddToPlaylistModal(contextTrackIndex);
+                } else if (action === 'artist') {
+                    showArtistModal(tracks[contextTrackIndex].artist);
+                }
+            });
+
+            window.addEventListener('click', function (e) {
+                if (!contextMenu.contains(e.target)) { closeContextMenu(); }
+            });
+
             modalCloseBtn.addEventListener('click', closeModal);
             modalBackdrop.addEventListener('click', function (e) { if (e.target === modalBackdrop) { closeModal(); } });
-            window.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeModal(); } });
+            window.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    closeModal();
+                    closeContextMenu();
+                }
+                if (e.code === 'Space') {
+                    const tag = document.activeElement ? document.activeElement.tagName : '';
+                    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+                        e.preventDefault();
+                        if (audioEl.paused) { audioEl.play().catch(function () {}); } else { audioEl.pause(); }
+                    }
+                }
+            });
 
             function showArtistModal(artistName) {
                 const info = artists[artistName] || { origin: '-', genre: '-', bio: 'Belum ada data artis.' };
@@ -1100,19 +1189,14 @@
                             '<button type="button" class="track-play-area" style="width:100%;"><div class="track-row-title">' + track.title + '</div></button>' +
                             '<button type="button" class="artist-link">' + track.artist + '</button>' +
                         '</div>' +
-                        '<div class="track-actions">' +
-                            '<button type="button" class="mini-btn" title="Masukkan ke Playlist">+PL</button>' +
-                            '<button type="button" class="mini-btn" title="Tambahkan ke Antrian">+Q</button>' +
-                        '</div>';
+                        '<span class="track-row-dur">' + track.durationLabel + '</span>';
 
                     row.querySelector('.track-cover-thumb').addEventListener('click', function () { loadTrack(idx, true); });
                     row.querySelector('.track-play-area').addEventListener('click', function () { loadTrack(idx, true); });
                     row.querySelector('.artist-link').addEventListener('click', function () { showArtistModal(track.artist); });
-                    const actionBtns = row.querySelectorAll('.track-actions .mini-btn');
-                    actionBtns[0].addEventListener('click', function () { showAddToPlaylistModal(idx); });
-                    actionBtns[1].addEventListener('click', function () {
-                        queue.push(idx);
-                        updateQueueButton();
+                    row.addEventListener('contextmenu', function (e) {
+                        e.preventDefault();
+                        openContextMenu(e.clientX, e.clientY, idx);
                     });
 
                     playlistBox.appendChild(row);
@@ -1186,7 +1270,7 @@
                 const effective = audioEl.muted ? 0 : audioEl.volume;
                 volumeRange.value = String(effective);
                 volumeLabel.textContent = Math.round(effective * 100) + '%';
-                muteBtn.textContent = audioEl.muted || effective === 0 ? 'Unmute' : 'Mute';
+                muteBtn.innerHTML = (audioEl.muted || effective === 0) ? SOUND_MUTE_SVG : SOUND_ON_SVG;
             }
 
             playlistCreateForm.addEventListener('submit', function (e) {
@@ -1260,11 +1344,8 @@
                 bgLayer.style.transform =
                     'translate3d(' + (nx * -18).toFixed(1) + 'px, ' + (ny * -12).toFixed(1) + 'px, 0) ' +
                     'rotateX(' + (ny * -2.2).toFixed(2) + 'deg) rotateY(' + (nx * 2.6).toFixed(2) + 'deg) scale(1.05)';
-                orb.style.transform = 'translate3d(' + (event.clientX - 42) + 'px, ' + (event.clientY - 42) + 'px, 0)';
             });
 
-            shell.addEventListener('pointerenter', function () { orb.classList.add('is-visible'); });
-            shell.addEventListener('pointerleave', function () { orb.classList.remove('is-visible'); });
             window.addEventListener('resize', positionPlaylistSlider);
 
             renderPlaylistChips();
