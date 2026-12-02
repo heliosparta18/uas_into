@@ -291,7 +291,7 @@ class PlayerController extends Controller
             'genre' => $song->genre ?? 'Music',
             'release_year' => $song->release_year,
             'duration' => $song->duration,
-            'file_url' => route('dysa.stream.song', $song),
+            'file_url' => route('dysa.stream.proxy', $song),
             'cover_url' => $song->cover_url,
             'lrc_lyrics' => $song->lrc_lyrics,
             'lyrics_offset' => (float) ($song->lyrics_offset ?? 0),

@@ -16,68 +16,69 @@ class MusicCatalogService
     ) {}
 
     /**
-     * Fetch trending full-length tracks from Audius Public API.
+     * Fetch popular trending tracks (Indonesia & International) via iTunes Search API.
      *
      * @return list<array<string, mixed>>
      */
-    public function getTrending(int $limit = 20): array
+    public function getTrending(int $limit = 16): array
     {
-        return Cache::remember("dysa:audius:trending:{$limit}", now()->addMinutes(15), function () use ($limit): array {
-            try {
-                $response = Http::timeout(8)->get('https://discoveryprovider.audius.co/v1/tracks/trending', [
-                    'limit' => $limit,
-                    'app_name' => 'DYSA',
-                ]);
+        return Cache::remember("dysa:itunes:trending:{$limit}", now()->addMinutes(30), function () use ($limit): array {
+            $queries = [
+                'Nadhif Basalamah Bergema Sampai Selamanya',
+                'Tulus Hati-Hati di Jalan',
+                'Banda Neira Sampai Jadi Debu',
+                'The Weeknd Blinding Lights',
+                'Taylor Swift Style',
+                'Bruno Mars Locked Out of Heaven',
+                'Katy Perry The One That Got Away',
+                'James Arthur A Year Ago',
+                'SZA Kill Bill',
+                'Billie Eilish Birds of a Feather',
+                'Sabrina Carpenter Espresso',
+                'Arctic Monkeys 505',
+            ];
 
-                if (! $response->successful()) {
-                    return [];
+            $tracks = [];
+            $seen = [];
+
+            foreach ($queries as $q) {
+                if (count($tracks) >= $limit) {
+                    break;
                 }
 
-                $items = $response->json('data');
-                if (! is_array($items)) {
-                    return [];
-                }
-
-                $tracks = [];
-                foreach ($items as $item) {
-                    $mapped = $this->mapAudiusTrack($item);
-                    if ($mapped !== null) {
-                        $tracks[] = $mapped;
+                foreach ($this->searchItunes($q, 2) as $track) {
+                    $key = strtolower($track['title'].'|'.$track['artist_name']);
+                    if (! isset($seen[$key])) {
+                        $seen[$key] = true;
+                        $tracks[] = $track;
+                        if (count($tracks) >= $limit) {
+                            break;
+                        }
                     }
                 }
-
-                return $tracks;
-            } catch (Throwable) {
-                return [];
             }
+
+            return $tracks;
         });
     }
 
     /**
-     * Search online streaming tracks across Audius (full-track) and iTunes (commercial catalog).
+     * Search popular commercial catalog via iTunes Search API.
      *
      * @return list<array<string, mixed>>
      */
-    public function search(string $query, int $audiusLimit = 10, int $itunesLimit = 15): array
+    public function search(string $query, int $itunesLimit = 20): array
     {
         $query = trim($query);
         if ($query === '') {
             return [];
         }
 
-        $cacheKey = 'dysa:catalog:search:'.md5(strtolower($query).":{$audiusLimit}:{$itunesLimit}");
+        $cacheKey = 'dysa:catalog:search:'.md5(strtolower($query).":{$itunesLimit}");
 
-        return Cache::remember($cacheKey, now()->addMinutes(10), function () use ($query, $audiusLimit, $itunesLimit): array {
+        return Cache::remember($cacheKey, now()->addMinutes(15), function () use ($query, $itunesLimit): array {
             $results = [];
             $seen = [];
-
-            foreach ($this->searchAudius($query, $audiusLimit) as $track) {
-                $key = strtolower($track['title'].'|'.$track['artist_name']);
-                if (! isset($seen[$key])) {
-                    $seen[$key] = true;
-                    $results[] = $track;
-                }
-            }
 
             foreach ($this->searchItunes($query, $itunesLimit) as $track) {
                 $key = strtolower($track['title'].'|'.$track['artist_name']);
@@ -92,44 +93,7 @@ class MusicCatalogService
     }
 
     /**
-     * Search Audius Public API for full-track streams.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function searchAudius(string $query, int $limit = 10): array
-    {
-        try {
-            $response = Http::timeout(6)->get('https://discoveryprovider.audius.co/v1/tracks/search', [
-                'query' => $query,
-                'limit' => $limit,
-                'app_name' => 'DYSA',
-            ]);
-
-            if (! $response->successful()) {
-                return [];
-            }
-
-            $items = $response->json('data');
-            if (! is_array($items)) {
-                return [];
-            }
-
-            $tracks = [];
-            foreach ($items as $item) {
-                $mapped = $this->mapAudiusTrack($item);
-                if ($mapped !== null) {
-                    $tracks[] = $mapped;
-                }
-            }
-
-            return $tracks;
-        } catch (Throwable) {
-            return [];
-        }
-    }
-
-    /**
-     * Search iTunes Search API for commercial tracks with 600x600 artwork and previewUrl.
+     * Search iTunes Search API for official metadata, 600x600 artwork, and stream fallback.
      *
      * @return list<array<string, mixed>>
      */
@@ -174,7 +138,7 @@ class MusicCatalogService
     }
 
     /**
-     * Persist an on-demand online track into the local songs table (if not already stored).
+     * Persist an on-demand online track into the local songs table with HD cover & LRC lyrics.
      *
      * @param  array<string, mixed>  $data
      */
@@ -212,10 +176,10 @@ class MusicCatalogService
         Artist::firstOrCreate(
             ['name' => $artist],
             [
-                'genre' => $data['genre'] ?? 'Pop / Streaming',
-                'bio' => "{$artist} — tersedia di katalog streaming DYSA.",
+                'genre' => $data['genre'] ?? 'Pop',
+                'bio' => "{$artist} — artis populer di katalog DYSA.",
                 'avatar_url' => $coverUrl,
-                'monthly_listeners' => random_int(150000, 12000000),
+                'monthly_listeners' => random_int(500000, 35000000),
             ],
         );
 
@@ -223,55 +187,18 @@ class MusicCatalogService
             'slug' => $slug,
             'title' => $title,
             'artist_name' => $artist,
-            'album_name' => $data['album_name'] ?? 'Streaming Single',
-            'genre' => $data['genre'] ?? 'Music',
+            'album_name' => $data['album_name'] ?? 'Single',
+            'genre' => $data['genre'] ?? 'Pop',
             'release_year' => (int) ($data['release_year'] ?? date('Y')),
-            'duration' => max(15, (int) ($data['duration'] ?? 180)),
+            'duration' => max(30, (int) ($data['duration'] ?? 180)),
             'file_path' => $fileUrl !== '' ? $fileUrl : "pending://{$slug}",
             'cover_url' => $coverUrl,
             'lrc_lyrics' => $lyrics,
             'lyrics_offset' => 0.0,
             'is_explicit' => (bool) ($data['is_explicit'] ?? false),
             'play_count' => 0,
-            'bpm' => 110,
+            'bpm' => 112,
         ]);
-    }
-
-    /**
-     * @param  array<string, mixed>  $item
-     * @return array<string, mixed>|null
-     */
-    private function mapAudiusTrack(array $item): ?array
-    {
-        $id = (string) ($item['id'] ?? '');
-        $title = trim((string) ($item['title'] ?? ''));
-        $artist = trim((string) ($item['user']['name'] ?? ''));
-
-        if ($id === '' || $title === '' || $artist === '') {
-            return null;
-        }
-
-        $artwork = $item['artwork'] ?? [];
-        $cover = $artwork['480x480'] ?? $artwork['150x150'] ?? null;
-
-        return [
-            'id' => null,
-            'external_id' => "audius:{$id}",
-            'source' => 'audius',
-            'is_local' => false,
-            'title' => $title,
-            'artist_name' => $artist,
-            'album_name' => ($item['mood'] ?? null) ?: (($item['genre'] ?? null) ?: 'Audius Trending'),
-            'genre' => ($item['genre'] ?? null) ?: 'Electronic',
-            'release_year' => isset($item['release_date']) ? (int) substr((string) $item['release_date'], 0, 4) : (int) date('Y'),
-            'duration' => max(30, (int) ($item['duration'] ?? 180)),
-            'file_url' => "https://discoveryprovider.audius.co/v1/tracks/{$id}/stream?app_name=DYSA",
-            'cover_url' => is_string($cover) ? $cover : null,
-            'lrc_lyrics' => null,
-            'lyrics_offset' => 0.0,
-            'is_explicit' => false,
-            'play_count' => (int) ($item['play_count'] ?? 0),
-        ];
     }
 
     /**
@@ -283,6 +210,7 @@ class MusicCatalogService
         $trackId = (string) ($item['trackId'] ?? '');
         $title = trim((string) ($item['trackName'] ?? ''));
         $artist = trim((string) ($item['artistName'] ?? ''));
+        $previewUrl = trim((string) ($item['previewUrl'] ?? ''));
 
         if ($trackId === '' || $title === '' || $artist === '') {
             return null;
@@ -298,14 +226,13 @@ class MusicCatalogService
             'external_id' => "itunes:{$trackId}",
             'source' => 'itunes',
             'is_local' => false,
-            'needs_resolve' => true,
             'title' => $title,
             'artist_name' => $artist,
             'album_name' => $item['collectionName'] ?? 'Single',
             'genre' => $item['primaryGenreName'] ?? 'Pop',
             'release_year' => $releaseYear > 1900 ? $releaseYear : (int) date('Y'),
-            'duration' => max(60, $fullDuration),
-            'file_url' => null,
+            'duration' => max(30, $fullDuration),
+            'file_url' => $previewUrl !== '' ? $previewUrl : null,
             'cover_url' => $cover,
             'lrc_lyrics' => null,
             'lyrics_offset' => 0.0,

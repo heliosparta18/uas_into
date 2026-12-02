@@ -13,7 +13,7 @@ use Throwable;
 class FullTrackResolverService
 {
     /**
-     * Resolve a playable full-track audio source for the given song.
+     * Resolve a playable audio source for the given song.
      *
      * @return array{type: 'local'|'remote'|'none', path?: string, url?: string, mime?: string, source?: string}
      */
@@ -25,7 +25,7 @@ class FullTrackResolverService
             return $local;
         }
 
-        // Layer 2: yt-dlp direct full-track stream + background local caching
+        // Layer 2: yt-dlp full-track stream + background local caching
         if ($this->isYtDlpAvailable()) {
             $ytUrl = $this->resolveViaYtDlp($song);
             if ($ytUrl !== null) {
@@ -39,27 +39,28 @@ class FullTrackResolverService
             }
         } else {
             Cache::remember('dysa:ytdlp:missing_logged', now()->addHour(), function (): bool {
-                Log::info('DYSA FullTrackResolver: yt-dlp.exe belum terdeteksi di PATH Laragon/system. Letakkan yt-dlp.exe di PATH untuk full-track YouTube resolver; menggunakan fallback Audius Public API.');
+                Log::info('DYSA FullTrackResolver: yt-dlp.exe belum terdeteksi di PATH Laragon/system; menggunakan stream fallback yang valid via proxy.');
 
                 return true;
             });
         }
 
-        // Layer 3: Audius Public API full-track stream fallback
-        if (is_string($song->file_path) && str_contains($song->file_path, 'audius.co')) {
+        // Layer 3: Existing remote URL on song (if valid HTTP URL)
+        if (is_string($song->file_path) && str_starts_with($song->file_path, 'http')) {
             return [
                 'type' => 'remote',
                 'url' => $song->file_path,
-                'source' => 'audius',
+                'source' => 'remote-stored',
             ];
         }
 
-        $audiusTrack = $this->resolveViaAudius($song);
-        if ($audiusTrack !== null) {
+        // Layer 4: On-the-fly iTunes official stream fallback so track always plays
+        $itunesUrl = $this->resolveViaItunes($song);
+        if ($itunesUrl !== null) {
             return [
                 'type' => 'remote',
-                'url' => $audiusTrack['url'],
-                'source' => 'audius',
+                'url' => $itunesUrl,
+                'source' => 'itunes-fallback',
             ];
         }
 
@@ -67,22 +68,30 @@ class FullTrackResolverService
     }
 
     /**
-     * Layer 1: Check public/ and storage/app/public/songs/ for cached full-track audio.
+     * Layer 1: Check public/, public/songs/, and storage/app/public/songs/ for local audio files.
      *
      * @return array{type: 'local', path: string, mime: string, source: string}|null
      */
     public function findLocalFile(Song $song): ?array
     {
         $filePath = (string) ($song->file_path ?? '');
-        if ($filePath !== '' && ! str_starts_with($filePath, 'http')) {
-            $publicFullPath = public_path($filePath);
-            if (is_file($publicFullPath)) {
-                return [
-                    'type' => 'local',
-                    'path' => $publicFullPath,
-                    'mime' => $this->guessMime($publicFullPath),
-                    'source' => 'local-public',
-                ];
+        if ($filePath !== '' && ! str_starts_with($filePath, 'http') && ! str_starts_with($filePath, 'pending://')) {
+            $cleanPath = ltrim(str_replace('storage/', '', $filePath), '/');
+            $candidates = [
+                public_path($filePath),
+                public_path("songs/{$cleanPath}"),
+                Storage::disk('public')->path($cleanPath),
+            ];
+
+            foreach ($candidates as $candidate) {
+                if (is_file($candidate)) {
+                    return [
+                        'type' => 'local',
+                        'path' => $candidate,
+                        'mime' => $this->guessMime($candidate),
+                        'source' => 'local-file',
+                    ];
+                }
             }
         }
 
@@ -175,52 +184,29 @@ class FullTrackResolverService
                 "ytsearch1:{$query}",
             ]);
         } catch (Throwable) {
-            // Non-fatal: direct stream still plays.
+            // Non-fatal: direct proxy stream still plays.
         }
     }
 
-    /**
-     * @return array{url: string, duration: int}|null
-     */
-    private function resolveViaAudius(Song $song): ?array
+    private function resolveViaItunes(Song $song): ?string
     {
         try {
-            $queries = [
-                trim("{$song->artist_name} {$song->title}"),
-                trim($song->title),
-            ];
+            $response = Http::timeout(6)->get('https://itunes.apple.com/search', [
+                'term' => trim("{$song->artist_name} {$song->title}"),
+                'entity' => 'song',
+                'limit' => 1,
+            ]);
 
-            foreach ($queries as $q) {
-                if ($q === '') {
-                    continue;
-                }
+            if (! $response->successful()) {
+                return null;
+            }
 
-                $response = Http::timeout(6)->get('https://discoveryprovider.audius.co/v1/tracks/search', [
-                    'query' => $q,
-                    'limit' => 3,
-                    'app_name' => 'DYSA',
-                ]);
-
-                if (! $response->successful()) {
-                    continue;
-                }
-
-                $first = $response->json('data.0');
-                $id = (string) ($first['id'] ?? '');
-                if ($id === '') {
-                    continue;
-                }
-
-                $streamUrl = "https://discoveryprovider.audius.co/v1/tracks/{$id}/stream?app_name=DYSA";
-                $duration = max(30, (int) ($first['duration'] ?? $song->duration ?? 180));
-
-                $song->file_path = $streamUrl;
-                if ($song->duration <= 35 && $duration > 35) {
-                    $song->duration = $duration;
-                }
+            $previewUrl = $response->json('results.0.previewUrl');
+            if (is_string($previewUrl) && str_starts_with($previewUrl, 'http')) {
+                $song->file_path = $previewUrl;
                 $song->save();
 
-                return ['url' => $streamUrl, 'duration' => $duration];
+                return $previewUrl;
             }
 
             return null;

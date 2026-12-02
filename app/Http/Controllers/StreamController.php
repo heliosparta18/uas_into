@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Song;
 use App\Services\FullTrackResolverService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -15,7 +14,7 @@ class StreamController extends Controller
         Request $request,
         Song $song,
         FullTrackResolverService $resolver,
-    ): StreamedResponse|RedirectResponse|JsonResponse {
+    ): StreamedResponse|JsonResponse {
         $resolved = $resolver->resolve($song);
 
         if ($resolved['type'] === 'local' && isset($resolved['path'])) {
@@ -27,14 +26,11 @@ class StreamController extends Controller
         }
 
         if ($resolved['type'] === 'remote' && isset($resolved['url'])) {
-            return redirect()->away($resolved['url'], 302, [
-                'Access-Control-Allow-Origin' => '*',
-                'Cache-Control' => 'no-store',
-            ]);
+            return $this->proxyRemoteWithRange($request, $resolved['url']);
         }
 
         return response()->json([
-            'message' => 'Sumber audio full-track tidak tersedia untuk lagu ini.',
+            'message' => 'Sumber audio tidak tersedia untuk lagu ini.',
         ], 404);
     }
 
@@ -94,5 +90,74 @@ class StreamController extends Controller
             }
             fclose($handle);
         }, $status, $headers);
+    }
+
+    private function proxyRemoteWithRange(Request $request, string $remoteUrl): StreamedResponse|JsonResponse
+    {
+        $rangeHeader = $request->header('Range');
+        $probeHeaders = ['User-Agent: DYSA-Audio-Proxy/1.0'];
+        if (is_string($rangeHeader) && $rangeHeader !== '') {
+            $probeHeaders[] = "Range: {$rangeHeader}";
+        }
+
+        // Probe upstream headers first to forward status, Content-Type, Content-Length, and Content-Range.
+        $chHead = curl_init($remoteUrl);
+        curl_setopt_array($chHead, [
+            CURLOPT_NOBODY => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 10,
+            CURLOPT_HTTPHEADER => $probeHeaders,
+            CURLOPT_HEADER => true,
+        ]);
+        curl_exec($chHead);
+        $status = (int) curl_getinfo($chHead, CURLINFO_HTTP_CODE);
+        $contentType = curl_getinfo($chHead, CURLINFO_CONTENT_TYPE) ?: 'audio/mpeg';
+        $contentLength = (int) curl_getinfo($chHead, CURLINFO_CONTENT_LENGTH_DOWNLOAD);
+        $effectiveUrl = curl_getinfo($chHead, CURLINFO_EFFECTIVE_URL) ?: $remoteUrl;
+        curl_close($chHead);
+
+        if ($status >= 400 || $status === 0) {
+            return response()->json(['message' => 'Gagal mengakses stream audio eksternal.'], 502);
+        }
+
+        $respHeaders = [
+            'Content-Type' => str_contains($contentType, 'audio') || str_contains($contentType, 'mp4') ? $contentType : 'audio/mpeg',
+            'Accept-Ranges' => 'bytes',
+            'Access-Control-Allow-Origin' => '*',
+            'Access-Control-Expose-Headers' => 'Content-Range, Accept-Ranges, Content-Length',
+            'Cache-Control' => 'public, max-age=3600',
+        ];
+
+        if ($contentLength > 0) {
+            $respHeaders['Content-Length'] = (string) $contentLength;
+        }
+
+        if ($status === 206 && is_string($rangeHeader) && preg_match('/bytes=(\d+)-(\d*)/', $rangeHeader, $m) && $contentLength > 0) {
+            $start = (int) $m[1];
+            $end = $m[2] !== '' ? (int) $m[2] : ($start + $contentLength - 1);
+            $respHeaders['Content-Range'] = "bytes {$start}-{$end}/*";
+        }
+
+        return response()->stream(function () use ($effectiveUrl, $probeHeaders): void {
+            $ch = curl_init($effectiveUrl);
+            curl_setopt_array($ch, [
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_TIMEOUT => 0,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_HTTPHEADER => $probeHeaders,
+                CURLOPT_WRITEFUNCTION => function ($chHandle, string $data): int {
+                    echo $data;
+                    if (ob_get_level() > 0) {
+                        @ob_flush();
+                    }
+                    flush();
+
+                    return connection_aborted() ? 0 : strlen($data);
+                },
+            ]);
+            curl_exec($ch);
+            curl_close($ch);
+        }, $status === 206 ? 206 : 200, $respHeaders);
     }
 }

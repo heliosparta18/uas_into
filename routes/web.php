@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [PlayerController::class, 'index'])->name('dysa.home');
 Route::get('/playlist/{shareToken}', [PlayerController::class, 'index'])->name('dysa.playlist.share');
 Route::get('/stream/song/{song}', [StreamController::class, 'streamSong'])->name('dysa.stream.song');
+Route::get('/stream/proxy/{song}', [StreamController::class, 'streamSong'])->name('dysa.stream.proxy');
 
 Route::prefix('dysa')->group(function (): void {
     Route::get('/search', [SearchController::class, 'index'])->name('dysa.search');

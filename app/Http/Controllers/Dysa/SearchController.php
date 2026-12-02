@@ -51,7 +51,7 @@ class SearchController extends Controller
             ->values()
             ->all();
 
-        $onlineSongs = $catalog->search($q, 10, 15);
+        $onlineSongs = $catalog->search($q, 20);
         $mergedSongs = $localSongs;
         $seen = [];
 

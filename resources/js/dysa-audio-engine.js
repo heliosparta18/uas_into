@@ -756,7 +756,7 @@
             fetchLyricsAsync(song);
         }
 
-        let audioSrc = song.file_url || song.audio_url || '';
+        let audioSrc = song.id ? (song.file_url || `/stream/proxy/${song.id}`) : '';
         if (!audioSrc && autoplay) {
             setBuffering(true);
             const saved = await ensureTrackPersisted(song);
@@ -764,6 +764,8 @@
                 audioSrc = saved.file_url;
                 song = saved;
             }
+        } else if (!audioSrc && (song.file_url || song.audio_url)) {
+            audioSrc = song.file_url || song.audio_url;
         }
 
         if (audioSrc) {
@@ -1152,7 +1154,7 @@
                             <span class="media-card-play">${SVG.play}</span>
                         </div>
                         <div class="media-card-title">${esc(t.title)}</div>
-                        <div class="media-card-sub">${esc(t.artist_name)} · Audius</div>
+                        <div class="media-card-sub">${esc(t.artist_name)}</div>
                     </button>
                 `).join('')
                 : '<div style="font-size:12px;color:var(--text-muted);">Memuat lagu trending...</div>';
@@ -1737,6 +1739,11 @@
             if (state.activeDeck === deckName) setBuffering(false);
         });
         deckEl.addEventListener('loadedmetadata', () => {
+            if (state.activeDeck === deckName && dom.durationTime && Number.isFinite(deckEl.duration)) {
+                dom.durationTime.textContent = formatTime(deckEl.duration);
+            }
+        });
+        deckEl.addEventListener('durationchange', () => {
             if (state.activeDeck === deckName && dom.durationTime && Number.isFinite(deckEl.duration)) {
                 dom.durationTime.textContent = formatTime(deckEl.duration);
             }
