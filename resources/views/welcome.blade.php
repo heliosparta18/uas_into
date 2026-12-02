@@ -209,9 +209,72 @@
             text-shadow: 0 1px 8px rgba(255, 255, 255, 0.8);
         }
 
-        .playlist-create-form {
+        .sidebar-head {
             display: flex;
-            gap: 6px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        /* 2-Tab Segmented Liquid Glass Switch (Semua Lagu | Playlist) */
+        .view-segmented {
+            position: relative;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            padding: 4px;
+            border-radius: 9999px;
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%);
+            border: 1.5px solid rgba(255, 255, 255, 0.68);
+        }
+
+        .view-slider {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            bottom: 4px;
+            width: calc(50% - 4px);
+            border-radius: 9999px;
+            pointer-events: none;
+            z-index: 0;
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.64) 0%, rgba(255, 255, 255, 0.28) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.92);
+            box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.95), 0 6px 14px -6px rgba(17, 19, 21, 0.22);
+            transition: transform 420ms cubic-bezier(0.22, 1.24, 0.36, 1);
+        }
+
+        .view-tab {
+            position: relative;
+            z-index: 1;
+            appearance: none;
+            background: transparent;
+            border: 0;
+            border-radius: 9999px;
+            min-height: 36px;
+            padding: 6px 10px;
+            font: inherit;
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            cursor: pointer;
+        }
+
+        .rec-check-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 12px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.44);
+            border: 1px solid rgba(255, 255, 255, 0.78);
+            cursor: pointer;
+        }
+
+        .rec-check-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
         }
 
         .mini-btn {
@@ -655,12 +718,18 @@
 
         <div class="workspace-grid">
             <aside class="glass-panel sidebar" aria-label="Playlist dan daftar lagu">
-                <h2 class="section-heading">Playlist</h2>
-                <form class="playlist-create-form" id="playlist-create-form">
-                    <input type="text" class="glass-input" id="new-playlist-name" placeholder="Nama playlist baru..." maxlength="40" aria-label="Nama playlist baru">
-                    <button type="submit" class="mini-btn">+ Buat</button>
-                </form>
-                <div class="playlist-chips" id="playlist-chips"></div>
+                <div class="sidebar-head">
+                    <h2 class="section-heading">Koleksi</h2>
+                    <button type="button" class="mini-btn" id="open-create-playlist-btn">+ Buat Playlist</button>
+                </div>
+
+                <div class="view-segmented" role="tablist" aria-label="Pilih tampilan daftar">
+                    <div class="view-slider" id="view-slider" aria-hidden="true"></div>
+                    <button type="button" class="view-tab" id="tab-all" role="tab" aria-selected="true">Semua Lagu</button>
+                    <button type="button" class="view-tab" id="tab-playlists" role="tab" aria-selected="false">Playlist</button>
+                </div>
+
+                <div class="playlist-chips" id="playlist-chips" style="display:none;"></div>
 
                 <h2 class="section-heading" id="active-playlist-heading">Daftar Lagu</h2>
                 <div class="playlist-box" id="playlist-box">
@@ -890,6 +959,7 @@
                 customPlaylists = [];
             }
 
+            let activeViewTab = 'all';
             let activePlaylistId = 'all';
             let currentTrackIndex = 0;
             let queue = [1, 2];
@@ -899,8 +969,10 @@
             let lastLyricIndex = -1;
 
             const bgLayer = document.getElementById('bg-3d-layer');
-            const playlistCreateForm = document.getElementById('playlist-create-form');
-            const newPlaylistInput = document.getElementById('new-playlist-name');
+            const openCreatePlaylistBtn = document.getElementById('open-create-playlist-btn');
+            const viewSlider = document.getElementById('view-slider');
+            const tabAll = document.getElementById('tab-all');
+            const tabPlaylists = document.getElementById('tab-playlists');
             const playlistChips = document.getElementById('playlist-chips');
             const activePlaylistHeading = document.getElementById('active-playlist-heading');
             const playlistBox = document.getElementById('playlist-box');
@@ -1114,20 +1186,71 @@
                 playlistSlider.style.transform = 'translate3d(0, ' + btn.offsetTop + 'px, 0)';
             }
 
-            function renderPlaylistChips() {
-                playlistChips.innerHTML = '';
-                const allBtn = document.createElement('button');
-                allBtn.type = 'button';
-                allBtn.className = 'mini-btn' + (activePlaylistId === 'all' ? ' is-active' : '');
-                allBtn.textContent = 'Semua Lagu (' + tracks.length + ')';
-                allBtn.addEventListener('click', function () {
+            function switchViewTab(tab) {
+                activeViewTab = tab;
+                const isPlaylists = tab === 'playlists';
+                viewSlider.style.transform = isPlaylists ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)';
+                tabAll.setAttribute('aria-selected', isPlaylists ? 'false' : 'true');
+                tabPlaylists.setAttribute('aria-selected', isPlaylists ? 'true' : 'false');
+                playlistChips.style.display = isPlaylists ? 'flex' : 'none';
+
+                if (!isPlaylists) {
                     activePlaylistId = 'all';
                     activePlaylistHeading.textContent = 'Daftar Lagu';
-                    renderPlaylistChips();
-                    renderTrackList();
-                });
-                playlistChips.appendChild(allBtn);
+                } else {
+                    if (customPlaylists.length > 0 && (activePlaylistId === 'all' || !customPlaylists.some(function (p) { return p.id === activePlaylistId; }))) {
+                        activePlaylistId = customPlaylists[0].id;
+                    }
+                    const currentPl = customPlaylists.find(function (p) { return p.id === activePlaylistId; });
+                    activePlaylistHeading.textContent = currentPl ? ('Playlist: ' + currentPl.name) : 'Belum Ada Playlist';
+                }
+                renderPlaylistChips();
+                renderTrackList();
+            }
 
+            function showCreatePlaylistModal() {
+                openModal('Buat Playlist Baru', function (body) {
+                    const form = document.createElement('form');
+                    form.style.cssText = 'display:grid;gap:12px;';
+                    form.innerHTML =
+                        '<input type="text" class="glass-input" id="modal-pl-name" placeholder="Nama playlist..." maxlength="40" required>' +
+                        '<div style="font-size:0.8rem;font-weight:700;">Rekomendasi Lagu untuk Dimasukkan:</div>' +
+                        '<div id="rec-tracks-list" style="display:grid;gap:6px;max-height:220px;overflow-y:auto;"></div>' +
+                        '<button type="submit" class="ctrl-btn is-primary" style="width:100%;">Simpan Playlist</button>';
+
+                    const recList = form.querySelector('#rec-tracks-list');
+                    tracks.forEach(function (t) {
+                        const label = document.createElement('label');
+                        label.className = 'rec-check-row';
+                        label.innerHTML =
+                            '<span class="rec-check-left">' +
+                                '<img class="track-cover-thumb" style="width:34px;height:34px;" src="' + t.cover + '" alt="">' +
+                                '<span><strong>' + t.title + '</strong><div style="font-size:0.74rem;">' + t.artist + '</div></span>' +
+                            '</span>' +
+                            '<input type="checkbox" value="' + t.id + '" checked>';
+                        recList.appendChild(label);
+                    });
+
+                    form.addEventListener('submit', function (e) {
+                        e.preventDefault();
+                        const name = form.querySelector('#modal-pl-name').value.trim();
+                        if (!name) { return; }
+                        const selectedIds = Array.from(form.querySelectorAll('input[type="checkbox"]:checked')).map(function (cb) { return cb.value; });
+                        const id = 'pl-' + Date.now();
+                        customPlaylists.push({ id: id, name: name, trackIds: selectedIds });
+                        savePlaylists();
+                        activePlaylistId = id;
+                        switchViewTab('playlists');
+                        closeModal();
+                    });
+
+                    body.appendChild(form);
+                    setTimeout(function () { form.querySelector('#modal-pl-name').focus(); }, 30);
+                });
+            }
+
+            function renderPlaylistChips() {
+                playlistChips.innerHTML = '';
                 customPlaylists.forEach(function (pl) {
                     const wrap = document.createElement('span');
                     wrap.className = 'playlist-chip-wrap';
@@ -1149,13 +1272,9 @@
                     del.setAttribute('aria-label', 'Hapus playlist ' + pl.name);
                     del.addEventListener('click', function () {
                         customPlaylists = customPlaylists.filter(function (p) { return p.id !== pl.id; });
-                        if (activePlaylistId === pl.id) {
-                            activePlaylistId = 'all';
-                            activePlaylistHeading.textContent = 'Daftar Lagu';
-                        }
+                        activePlaylistId = customPlaylists.length > 0 ? customPlaylists[0].id : 'all';
                         savePlaylists();
-                        renderPlaylistChips();
-                        renderTrackList();
+                        switchViewTab('playlists');
                     });
 
                     wrap.appendChild(chip);
@@ -1273,19 +1392,9 @@
                 muteBtn.innerHTML = (audioEl.muted || effective === 0) ? SOUND_MUTE_SVG : SOUND_ON_SVG;
             }
 
-            playlistCreateForm.addEventListener('submit', function (e) {
-                e.preventDefault();
-                const name = newPlaylistInput.value.trim();
-                if (!name) { return; }
-                const id = 'pl-' + Date.now();
-                customPlaylists.push({ id: id, name: name, trackIds: [] });
-                newPlaylistInput.value = '';
-                activePlaylistId = id;
-                activePlaylistHeading.textContent = 'Playlist: ' + name;
-                savePlaylists();
-                renderPlaylistChips();
-                renderTrackList();
-            });
+            openCreatePlaylistBtn.addEventListener('click', showCreatePlaylistModal);
+            tabAll.addEventListener('click', function () { switchViewTab('all'); });
+            tabPlaylists.addEventListener('click', function () { switchViewTab('playlists'); });
 
             searchInput.addEventListener('input', renderTrackList);
             heroArtistBtn.addEventListener('click', function () { showArtistModal(tracks[currentTrackIndex].artist); });
