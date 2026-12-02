@@ -5,9 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>UAS Interoperabilitas - Liquid Glass Player</title>
     <style>
-        *, *::before, *::after {
-            box-sizing: border-box;
-        }
+        *, *::before, *::after { box-sizing: border-box; }
 
         :root {
             --text-primary: #09090B;
@@ -24,13 +22,12 @@
             font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
             line-height: 1.5;
             background-color: #C9CED2;
-            padding: 18px clamp(12px, 2.5vw, 28px);
+            padding: 16px clamp(12px, 2.5vw, 24px);
             display: flex;
             align-items: stretch;
             justify-content: center;
         }
 
-        /* 3D Parallax Background Stage */
         .bg-3d-stage {
             position: fixed;
             inset: 0;
@@ -55,7 +52,6 @@
             will-change: transform;
         }
 
-        /* Slime Intro Curtain */
         .slime-intro {
             position: fixed;
             inset: -10% 0 -18% 0;
@@ -74,12 +70,7 @@
             -webkit-backdrop-filter: blur(12px) saturate(165%);
         }
 
-        .slime-curtain-wave {
-            width: 100%;
-            height: 140px;
-            display: block;
-            margin-top: -1px;
-        }
+        .slime-curtain-wave { width: 100%; height: 140px; display: block; margin-top: -1px; }
 
         @keyframes slime-curtain-rise {
             0% { transform: translate3d(0, 8%, 0); opacity: 1; }
@@ -87,7 +78,6 @@
             100% { transform: translate3d(0, -118%, 0); opacity: 0; visibility: hidden; }
         }
 
-        /* Reusable Liquid Glass Panel */
         .glass-panel {
             position: relative;
             overflow: hidden;
@@ -95,7 +85,7 @@
             backdrop-filter: url(#liquid-refraction) blur(1.4px) saturate(145%) contrast(1.07) brightness(1.04);
             -webkit-backdrop-filter: blur(1.4px) saturate(145%) contrast(1.07) brightness(1.04);
             border: 1.5px solid var(--glass-border);
-            border-radius: 28px;
+            border-radius: 26px;
             box-shadow:
                 inset 0 2px 2px rgba(255, 255, 255, 0.9),
                 inset 0 -2px 4px rgba(255, 255, 255, 0.4),
@@ -130,18 +120,15 @@
             z-index: 2;
         }
 
-        /* Spotify-like App Shell */
         .app-shell {
             width: 100%;
-            max-width: 1320px;
-            min-height: calc(100vh - 36px);
+            max-width: 1360px;
+            min-height: calc(100vh - 32px);
             display: grid;
             grid-template-rows: auto 1fr auto;
-            gap: 14px;
-            position: relative;
+            gap: 12px;
         }
 
-        /* Cursor Liquid Orb inside Shell */
         .cursor-liquid-orb {
             position: fixed;
             top: 0;
@@ -160,18 +147,15 @@
             will-change: transform, opacity;
         }
 
-        .cursor-liquid-orb.is-visible {
-            opacity: 1;
-        }
+        .cursor-liquid-orb.is-visible { opacity: 1; }
 
-        /* Top Bar */
         .topbar {
             padding: 12px 20px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 14px;
-            border-radius: 24px;
+            border-radius: 22px;
         }
 
         .brand {
@@ -182,27 +166,23 @@
             white-space: nowrap;
         }
 
-        .search-input {
+        .glass-input {
             width: 100%;
-            max-width: 360px;
-            min-height: 40px;
-            padding: 8px 16px;
+            min-height: 38px;
+            padding: 7px 14px;
             border-radius: 9999px;
             border: 1.5px solid rgba(255, 255, 255, 0.72);
             background: rgba(255, 255, 255, 0.38);
             color: var(--text-primary);
             font: inherit;
-            font-size: 0.875rem;
+            font-size: 0.85rem;
             font-weight: 500;
             outline: none;
         }
 
-        .search-input::placeholder {
-            color: var(--text-secondary);
-            opacity: 0.75;
-        }
-
-        .search-input:focus-visible {
+        .search-input { max-width: 360px; }
+        .glass-input::placeholder { color: var(--text-secondary); opacity: 0.75; }
+        .glass-input:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
             outline: 2px solid #18181B;
             outline-offset: 2px;
         }
@@ -221,36 +201,85 @@
             white-space: nowrap;
         }
 
-        .status-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 9999px;
-            background: currentColor;
-        }
+        .status-dot { width: 8px; height: 8px; border-radius: 9999px; background: currentColor; }
 
-        /* Middle Workspace: Left Library + Center Stage */
         .workspace-grid {
             display: grid;
-            grid-template-columns: 310px minmax(0, 1fr);
-            gap: 14px;
+            grid-template-columns: 350px minmax(0, 1fr);
+            gap: 12px;
             min-height: 0;
         }
 
         .sidebar {
-            padding: 20px;
+            padding: 18px;
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 14px;
+            max-height: calc(100vh - 200px);
+            overflow-y: auto;
         }
 
         .section-heading {
             margin: 0;
-            font-size: 0.85rem;
+            font-size: 0.78rem;
             font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.04em;
+            letter-spacing: 0.05em;
             color: var(--text-secondary);
             text-shadow: 0 1px 8px rgba(255, 255, 255, 0.8);
+        }
+
+        .playlist-create-form {
+            display: flex;
+            gap: 6px;
+        }
+
+        .mini-btn {
+            appearance: none;
+            border: 1px solid rgba(255, 255, 255, 0.78);
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.24) 100%);
+            color: var(--text-primary);
+            border-radius: 9999px;
+            min-height: 34px;
+            padding: 4px 11px;
+            font: inherit;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: transform 200ms ease;
+        }
+
+        .mini-btn:hover { transform: scale(1.04); }
+        .mini-btn.is-active {
+            background: rgba(24, 24, 27, 0.84);
+            color: #FFFFFF;
+            border-color: rgba(255, 255, 255, 0.9);
+        }
+
+        .playlist-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .playlist-chip-wrap {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+        }
+
+        .chip-del {
+            appearance: none;
+            border: 0;
+            background: rgba(153, 27, 27, 0.16);
+            color: #991B1B;
+            border-radius: 9999px;
+            width: 24px;
+            height: 24px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            cursor: pointer;
         }
 
         .playlist-box {
@@ -264,62 +293,51 @@
             top: 0;
             left: 0;
             right: 0;
-            border-radius: 18px;
+            border-radius: 16px;
             pointer-events: none;
             z-index: 0;
             background: linear-gradient(145deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.26) 100%);
             border: 1.5px solid rgba(255, 255, 255, 0.92);
             box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.95), 0 8px 18px -8px rgba(17, 19, 21, 0.24);
-            transition: transform 440ms cubic-bezier(0.22, 1.24, 0.36, 1), height 440ms cubic-bezier(0.22, 1.24, 0.36, 1);
+            transition: transform 420ms cubic-bezier(0.22, 1.24, 0.36, 1), height 420ms cubic-bezier(0.22, 1.24, 0.36, 1);
         }
 
         .track-row {
             position: relative;
             z-index: 1;
-            width: 100%;
-            appearance: none;
-            background: transparent;
-            border: 0;
-            border-radius: 18px;
-            padding: 10px 12px;
-            text-align: left;
-            font: inherit;
-            color: var(--text-primary);
-            cursor: pointer;
+            border-radius: 16px;
+            padding: 8px 10px;
             display: grid;
-            grid-template-columns: 44px minmax(0, 1fr) auto;
+            grid-template-columns: 42px minmax(0, 1fr) auto;
             align-items: center;
             gap: 10px;
         }
 
-        .track-row:focus-visible {
-            outline: 2px solid #18181B;
-            outline-offset: 2px;
+        .track-play-area {
+            appearance: none;
+            background: transparent;
+            border: 0;
+            padding: 0;
+            text-align: left;
+            font: inherit;
+            color: inherit;
+            cursor: pointer;
+            min-width: 0;
         }
 
-        /* IMPORTANT: Track Cover / Logo MUST NOT use Liquid Glass */
-        .track-cover-thumb,
-        .hero-cover {
+        /* IMPORTANT: Cover art / logo stays crisp WITHOUT Liquid Glass */
+        .track-cover-thumb, .hero-cover, .player-cover {
             display: block;
             object-fit: cover;
             background-color: #18181B;
             backdrop-filter: none;
             -webkit-backdrop-filter: none;
-            box-shadow: 0 8px 20px -6px rgba(17, 19, 21, 0.42);
+            box-shadow: 0 8px 18px -6px rgba(17, 19, 21, 0.42);
         }
 
-        .track-cover-thumb {
-            width: 44px;
-            height: 44px;
-            border-radius: 10px;
-        }
-
-        .track-row-meta {
-            min-width: 0;
-        }
-
+        .track-cover-thumb { width: 42px; height: 42px; border-radius: 10px; cursor: pointer; }
         .track-row-title {
-            font-size: 0.875rem;
+            font-size: 0.85rem;
             font-weight: 700;
             white-space: nowrap;
             overflow: hidden;
@@ -327,59 +345,53 @@
             text-shadow: 0 1px 8px rgba(255, 255, 255, 0.8);
         }
 
-        .track-row-artist {
-            font-size: 0.75rem;
-            color: var(--text-secondary);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .track-row-dur {
-            font-size: 0.75rem;
+        .artist-link {
+            appearance: none;
+            background: transparent;
+            border: 0;
+            padding: 0;
+            font: inherit;
+            font-size: 0.76rem;
             font-weight: 600;
             color: var(--text-secondary);
-            font-variant-numeric: tabular-nums;
+            cursor: pointer;
+            text-decoration: underline;
+            text-decoration-color: rgba(24, 24, 27, 0.35);
+            text-underline-offset: 2px;
         }
 
-        /* Center Stage: Clean Hero Cover (no glass) + Large Synced Lyrics */
+        .artist-link:hover { color: #09090B; }
+
+        .track-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
         .main-stage {
-            padding: 26px 28px;
+            padding: 24px 26px;
             display: grid;
-            grid-template-columns: 240px minmax(0, 1fr);
-            gap: 28px;
+            grid-template-columns: 230px minmax(0, 1fr);
+            gap: 24px;
             align-items: center;
         }
 
-        .hero-cover-wrap {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .hero-cover {
-            width: 240px;
-            height: 240px;
-            border-radius: 18px;
-        }
-
+        .hero-cover-wrap { display: flex; flex-direction: column; gap: 12px; }
+        .hero-cover { width: 230px; height: 230px; border-radius: 16px; }
         .hero-title {
             margin: 0;
-            font-size: 1.35rem;
+            font-size: 1.3rem;
             font-weight: 700;
             line-height: 1.25;
             text-shadow: 0 1px 12px rgba(255, 255, 255, 0.85);
         }
 
-        .hero-artist {
-            margin: 2px 0 0;
+        .hero-artist-btn {
             font-size: 0.92rem;
-            font-weight: 600;
-            color: var(--text-secondary);
-            text-shadow: 0 1px 8px rgba(255, 255, 255, 0.75);
+            margin-top: 2px;
+            text-align: left;
         }
 
-        /* Large Synced Sliding Lyrics Viewport */
         .lyrics-stage {
             height: 310px;
             overflow: hidden;
@@ -400,7 +412,7 @@
         }
 
         .lyric-line {
-            font-size: 1.05rem;
+            font-size: 1.02rem;
             font-weight: 500;
             color: var(--text-secondary);
             opacity: 0.5;
@@ -408,50 +420,31 @@
             transform-origin: left center;
             transform: scale(0.96);
             text-shadow: 0 1px 10px rgba(255, 255, 255, 0.8);
-            transition: opacity 360ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1), color 280ms ease;
+            transition: opacity 360ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         .lyric-line.is-active {
-            font-size: 1.25rem;
+            font-size: 1.22rem;
             font-weight: 700;
             color: var(--text-primary);
             opacity: 1;
             transform: scale(1);
         }
 
-        /* Bottom Spotify-style Liquid Glass Player Bar */
         .player-bar {
-            padding: 14px 22px;
-            border-radius: 26px;
+            padding: 12px 20px;
+            border-radius: 24px;
             display: grid;
-            grid-template-columns: 260px minmax(0, 1fr) 170px;
+            grid-template-columns: 250px minmax(0, 1fr) 280px;
             align-items: center;
-            gap: 18px;
+            gap: 16px;
         }
 
-        .player-now {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            min-width: 0;
-        }
-
-        .player-cover {
-            width: 48px;
-            height: 48px;
-            border-radius: 10px;
-            object-fit: cover;
-            background: #18181B;
-            box-shadow: 0 6px 14px -4px rgba(17, 19, 21, 0.4);
-            flex-shrink: 0;
-        }
-
-        .player-now-meta {
-            min-width: 0;
-        }
-
+        .player-now { display: flex; align-items: center; gap: 12px; min-width: 0; }
+        .player-cover { width: 46px; height: 46px; border-radius: 10px; flex-shrink: 0; }
+        .player-now-meta { min-width: 0; }
         .player-now-title {
-            font-size: 0.9rem;
+            font-size: 0.88rem;
             font-weight: 700;
             white-space: nowrap;
             overflow: hidden;
@@ -459,26 +452,8 @@
             text-shadow: 0 1px 8px rgba(255, 255, 255, 0.8);
         }
 
-        .player-now-artist {
-            font-size: 0.76rem;
-            color: var(--text-secondary);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .player-center {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 7px;
-        }
-
-        .player-buttons {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
+        .player-center { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+        .player-buttons { display: flex; align-items: center; gap: 8px; }
 
         .ctrl-btn {
             appearance: none;
@@ -486,24 +461,22 @@
             background: linear-gradient(145deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.2) 100%);
             color: var(--text-primary);
             border-radius: 9999px;
-            min-width: 40px;
-            height: 40px;
-            padding: 0 14px;
+            min-width: 38px;
+            height: 38px;
+            padding: 0 13px;
             font: inherit;
-            font-size: 0.82rem;
+            font-size: 0.8rem;
             font-weight: 700;
             cursor: pointer;
-            transition: transform 240ms cubic-bezier(0.22, 1.35, 0.36, 1);
+            transition: transform 220ms cubic-bezier(0.22, 1.35, 0.36, 1);
         }
 
         .ctrl-btn.is-primary {
-            padding: 0 22px;
+            padding: 0 20px;
             background: linear-gradient(145deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.42) 100%);
         }
 
         .ctrl-btn:hover { transform: scale(1.05); }
-        .ctrl-btn:active { transform: scale(0.95); }
-        .ctrl-btn:focus-visible { outline: 2px solid #18181B; outline-offset: 2px; }
 
         .progress-row {
             width: 100%;
@@ -511,7 +484,7 @@
             grid-template-columns: auto minmax(0, 1fr) auto;
             align-items: center;
             gap: 10px;
-            font-size: 0.75rem;
+            font-size: 0.74rem;
             font-weight: 600;
             color: var(--text-secondary);
             font-variant-numeric: tabular-nums;
@@ -540,38 +513,74 @@
             cursor: pointer;
         }
 
-        .volume-row {
+        .player-right {
             display: flex;
             align-items: center;
+            justify-content: flex-end;
             gap: 8px;
-            font-size: 0.76rem;
-            font-weight: 600;
         }
 
-        @media (max-width: 960px) {
-            .workspace-grid {
-                grid-template-columns: 1fr;
-            }
+        .vol-label {
+            font-size: 0.74rem;
+            font-weight: 700;
+            min-width: 34px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
 
-            .main-stage {
-                grid-template-columns: 1fr;
-                justify-items: center;
-                text-align: center;
-            }
+        /* Modal / Drawer Overlay for Artist Bio, Queue, and Add-to-Playlist */
+        .glass-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 60;
+            background: rgba(17, 19, 21, 0.28);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
 
-            .lyrics-stage {
-                width: 100%;
-                height: 220px;
-            }
+        .glass-modal-backdrop.is-open { display: flex; }
 
-            .player-bar {
-                grid-template-columns: 1fr;
-                gap: 12px;
-            }
+        .glass-modal {
+            width: 100%;
+            max-width: 460px;
+            padding: 24px;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.44) 100%);
+            backdrop-filter: blur(18px) saturate(160%);
+            -webkit-backdrop-filter: blur(18px) saturate(160%);
+        }
 
-            .volume-row {
-                justify-content: center;
-            }
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .modal-title { margin: 0; font-size: 1.15rem; font-weight: 700; }
+        .modal-body { font-size: 0.9rem; color: var(--text-primary); display: grid; gap: 10px; }
+
+        .queue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 280px; overflow-y: auto; }
+        .queue-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 12px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.46);
+            border: 1px solid rgba(255, 255, 255, 0.78);
+        }
+
+        @media (max-width: 980px) {
+            .workspace-grid { grid-template-columns: 1fr; }
+            .sidebar { max-height: none; }
+            .main-stage { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+            .lyrics-stage { width: 100%; height: 220px; }
+            .player-bar { grid-template-columns: 1fr; gap: 12px; }
+            .player-right { justify-content: center; flex-wrap: wrap; }
         }
     </style>
 </head>
@@ -583,9 +592,7 @@
         </svg>
     </div>
 
-    <div class="bg-3d-stage" aria-hidden="true">
-        <div class="bg-3d-layer" id="bg-3d-layer"></div>
-    </div>
+    <div class="bg-3d-stage" aria-hidden="true"><div class="bg-3d-layer" id="bg-3d-layer"></div></div>
 
     <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
         <defs>
@@ -605,7 +612,7 @@
     <div class="app-shell" id="app-shell">
         <header class="glass-panel topbar">
             <div class="brand">UAS Interoperabilitas</div>
-            <input type="search" class="search-input" id="search-input" placeholder="Cari lagu atau artis..." aria-label="Cari lagu atau artis">
+            <input type="search" class="glass-input search-input" id="search-input" placeholder="Cari lagu atau artis..." aria-label="Cari lagu atau artis">
             <div class="status-pill">
                 <span class="status-dot" aria-hidden="true"></span>
                 <span>{{ $databaseConnected ? 'API & DB Aktif' : 'DB Bermasalah' }}</span>
@@ -613,8 +620,15 @@
         </header>
 
         <div class="workspace-grid">
-            <aside class="glass-panel sidebar" aria-label="Daftar lagu">
-                <h2 class="section-heading">Daftar Lagu</h2>
+            <aside class="glass-panel sidebar" aria-label="Playlist dan daftar lagu">
+                <h2 class="section-heading">Playlist</h2>
+                <form class="playlist-create-form" id="playlist-create-form">
+                    <input type="text" class="glass-input" id="new-playlist-name" placeholder="Nama playlist baru..." maxlength="40" aria-label="Nama playlist baru">
+                    <button type="submit" class="mini-btn">+ Buat</button>
+                </form>
+                <div class="playlist-chips" id="playlist-chips"></div>
+
+                <h2 class="section-heading" id="active-playlist-heading">Daftar Lagu</h2>
                 <div class="playlist-box" id="playlist-box">
                     <div class="playlist-slider" id="playlist-slider" aria-hidden="true"></div>
                 </div>
@@ -625,7 +639,7 @@
                     <img class="hero-cover" id="hero-cover" src="" alt="Cover lagu">
                     <div>
                         <h1 class="hero-title" id="hero-title">Merry Christmas, Please Don't Call</h1>
-                        <p class="hero-artist" id="hero-artist">Bleachers</p>
+                        <button type="button" class="artist-link hero-artist-btn" id="hero-artist-btn">Bleachers</button>
                     </div>
                 </div>
 
@@ -640,7 +654,7 @@
                 <img class="player-cover" id="player-cover" src="" alt="Cover lagu aktif">
                 <div class="player-now-meta">
                     <div class="player-now-title" id="player-title">Merry Christmas, Please Don't Call</div>
-                    <div class="player-now-artist" id="player-artist">Bleachers</div>
+                    <button type="button" class="artist-link" id="player-artist-btn">Bleachers</button>
                 </div>
             </div>
 
@@ -657,11 +671,23 @@
                 </div>
             </div>
 
-            <div class="volume-row">
-                <span>Vol</span>
-                <input type="range" class="glass-range" id="volume-range" min="0" max="1" value="0.9" step="0.02" aria-label="Volume">
+            <div class="player-right">
+                <button type="button" class="mini-btn" id="queue-open-btn">Antrian (0)</button>
+                <button type="button" class="mini-btn" id="mute-btn" aria-label="Mute atau unmute audio">Mute</button>
+                <input type="range" class="glass-range" id="volume-range" min="0" max="1" value="0.9" step="0.01" style="max-width: 96px;" aria-label="Volume">
+                <span class="vol-label" id="volume-label">90%</span>
             </div>
         </footer>
+    </div>
+
+    <div class="glass-modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="glass-panel glass-modal">
+            <div class="modal-header">
+                <h2 class="modal-title" id="modal-title">Detail</h2>
+                <button type="button" class="mini-btn" id="modal-close-btn">Tutup</button>
+            </div>
+            <div class="modal-body" id="modal-body"></div>
+        </div>
     </div>
 
     <audio id="bg-audio" preload="auto"></audio>
@@ -678,291 +704,421 @@
                 return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
             }
 
-            /* shortcut: covers use clean inline SVG placeholders until scraped images are placed in public/images/covers/ */
+            /* shortcut: dummy artist bios and SVG cover placeholders until scraped data/images are wired */
+            const artists = {
+                "Bleachers": {
+                    origin: "New Jersey, Amerika Serikat",
+                    genre: "Indie Pop / Synth-Rock",
+                    bio: "Proyek musik indie pop yang dibentuk oleh produser dan penulis lagu Jack Antonoff pada 2014. Musiknya memadukan synthesizer retro era 80-an dengan lirik personal dan emosional."
+                },
+                "Altare": {
+                    origin: "Mashup / Electronic Edit",
+                    genre: "Pop / R&B Remix",
+                    bio: "Komposisi mashup yang menggabungkan vokal R&B modern dengan aransemen synth atmosferik berenergi tinggi."
+                },
+                "Track 03": {
+                    origin: "Indie Alternative",
+                    genre: "Dream Pop / Shoegaze",
+                    bio: "Karya alternatif bernuansa melankolis dengan lapisan gitar bergema dan tempo perlahan yang menonjolkan vokal."
+                },
+                "Mac Miller & Ty Dolla $ign": {
+                    origin: "Pittsburgh & Los Angeles, AS",
+                    genre: "Hip-Hop / R&B",
+                    bio: "Kolaborasi Mac Miller dan Ty Dolla $ign dari album The Divine Feminine (2016) yang terbagi menjadi dua bagian dengan nuansa jazz-funk dan soul."
+                }
+            };
+
             const tracks = [
                 {
+                    id: "please-dont-call",
                     title: "Merry Christmas, Please Don't Call",
                     artist: "Bleachers",
                     src: "{{ asset('audio/please-dont-call.mp3') }}",
                     cover: makeCover("BLEACHERS", "#1F2937"),
                     durationLabel: "4:15",
                     lyrics: [
-                        [0, "♪ Intro ♪"],
-                        [5, "To the tempo of your uptight"],
-                        [8, "Is the flicker of a streetlight"],
-                        [11, "You know this moment, don't you?"],
-                        [14, "And time is strangely calm now"],
-                        [17, "'Cause everybody's gone"],
-                        [19, "It's just you and your anger"],
-                        [22, "Oh, golden boy, don't act like you were kind"],
-                        [27, "You were mine, but you were awful every time"],
-                        [31, "So don't tell them what you told me"],
-                        [33, "Don't hold me like you know me"],
-                        [36, "I would rather burn forever"],
-                        [40, "But you should know that I died slow"],
-                        [44, "Running through the halls of your haunted home"],
-                        [48, "And the toughest part is that we both know"],
-                        [52, "What happened to you, why you're out on your own"],
-                        [57, "Merry Christmas, please don't call"],
-                        [65, "You really left me on the line, kid"],
-                        [68, "Holding all your baggage"],
-                        [71, "You know I'm not your father"],
-                        [74, "Who says, \"Welcome to your uptight\""],
-                        [77, "While it flickers like a streetlight"],
-                        [80, "He flickers through your damage"],
-                        [83, "Oh, golden boy, you shined a light on your home"],
-                        [87, "And at your best, you were magic, we were sold"],
-                        [91, "But don't tell 'em what you told me"],
-                        [93, "Don't even tell 'em that you know me"],
-                        [96, "I would rather burn forever"],
-                        [100, "But you should know that I died slow"],
-                        [104, "Running through the halls of your haunted home"],
-                        [108, "And the toughest part is that we both know"],
-                        [112, "What happened to you, why you're out on your own"],
-                        [117, "Merry Christmas, please don't call"],
-                        [125, "Just one ticket out of your heavy gaze"],
-                        [130, "I want one ticket off of your carousel"],
-                        [134, "I want one ticket out of your heavy gaze"],
-                        [138, "I want one ticket off of your carousel"],
-                        [143, "But you should know that I die slow"],
-                        [147, "Running through the halls of your haunted home"],
-                        [151, "And the toughest part is that we both know"],
-                        [155, "What happened to you, why you're out on your own"],
-                        [160, "Merry Christmas, please don't call"],
-                        [164, "Merry Christmas, I'm not yours at all"],
-                        [169, "Merry Christmas, please don't call me"],
-                        [175, "Please don't call me"],
-                        [180, "Please don't call me"],
-                        [184, "Please don't call me"],
-                        [190, "♪ Outro ♪"]
+                        [0, "♪ Intro ♪"], [5, "To the tempo of your uptight"], [8, "Is the flicker of a streetlight"],
+                        [11, "You know this moment, don't you?"], [14, "And time is strangely calm now"],
+                        [17, "'Cause everybody's gone"], [19, "It's just you and your anger"],
+                        [22, "Oh, golden boy, don't act like you were kind"], [27, "You were mine, but you were awful every time"],
+                        [31, "So don't tell them what you told me"], [33, "Don't hold me like you know me"],
+                        [36, "I would rather burn forever"], [40, "But you should know that I died slow"],
+                        [44, "Running through the halls of your haunted home"], [48, "And the toughest part is that we both know"],
+                        [52, "What happened to you, why you're out on your own"], [57, "Merry Christmas, please don't call"],
+                        [65, "You really left me on the line, kid"], [68, "Holding all your baggage"],
+                        [71, "You know I'm not your father"], [74, "Who says, \"Welcome to your uptight\""],
+                        [77, "While it flickers like a streetlight"], [80, "He flickers through your damage"],
+                        [83, "Oh, golden boy, you shined a light on your home"], [87, "And at your best, you were magic, we were sold"],
+                        [91, "But don't tell 'em what you told me"], [93, "Don't even tell 'em that you know me"],
+                        [96, "I would rather burn forever"], [100, "But you should know that I died slow"],
+                        [104, "Running through the halls of your haunted home"], [108, "And the toughest part is that we both know"],
+                        [112, "What happened to you, why you're out on your own"], [117, "Merry Christmas, please don't call"],
+                        [125, "Just one ticket out of your heavy gaze"], [130, "I want one ticket off of your carousel"],
+                        [134, "I want one ticket out of your heavy gaze"], [138, "I want one ticket off of your carousel"],
+                        [143, "But you should know that I die slow"], [147, "Running through the halls of your haunted home"],
+                        [151, "And the toughest part is that we both know"], [155, "What happened to you, why you're out on your own"],
+                        [160, "Merry Christmas, please don't call"], [164, "Merry Christmas, I'm not yours at all"],
+                        [169, "Merry Christmas, please don't call me"], [175, "Please don't call me"],
+                        [180, "Please don't call me"], [184, "Please don't call me"], [190, "♪ Outro ♪"]
                     ]
                 },
                 {
+                    id: "into-you",
                     title: "Bye x Into You (Altare)",
                     artist: "Altare",
                     src: "{{ asset('audio/into-you.mp3') }}",
                     cover: makeCover("ALTARE", "#4C1D95"),
                     durationLabel: "4:04",
                     lyrics: [
-                        [0, "♪ Intro ♪"],
-                        [2, "I'm so into you, I can barely breathe"],
-                        [10, "And all I wanna do is to fall in deep"],
-                        [19, "But close ain't close enough 'til we cross the line"],
-                        [28, "So name a game to play, and I'll roll the dice"],
-                        [37, "Oh baby, look what you started"],
-                        [40, "The temperature's rising in here"],
-                        [43, "Is this gonna happen?"],
-                        [44, "Been waiting and waiting for you to make a move"],
-                        [55, "So baby, come light me up, and maybe I'll let you on it"],
+                        [0, "♪ Intro ♪"], [2, "I'm so into you, I can barely breathe"],
+                        [10, "And all I wanna do is to fall in deep"], [19, "But close ain't close enough 'til we cross the line"],
+                        [28, "So name a game to play, and I'll roll the dice"], [37, "Oh baby, look what you started"],
+                        [40, "The temperature's rising in here"], [43, "Is this gonna happen?"],
+                        [44, "Been waiting and waiting for you to make a move"], [55, "So baby, come light me up, and maybe I'll let you on it"],
                         [60, "A little bit dangerous, but baby, that's how I want it"],
-                        [65, "A little less conversation, and a little more touch my body"],
-                        [70, "'Cause I'm so into you, into you, into you"],
+                        [65, "A little less conversation, and a little more touch my body"], [70, "'Cause I'm so into you, into you, into you"],
                         [75, "Got everyone watching us, so baby, let's keep this secret"],
                         [79, "A little bit scandalous, but baby, don't let them see it"],
-                        [83, "A little less conversation, and a little more touch my body"],
-                        [88, "'Cause I'm so into you, into you, into you"],
-                        [95, "This could take some time"],
-                        [101, "Made too many mistakes, better get this right"],
-                        [110, "Oh baby, look what you started"],
-                        [117, "Been waiting and waiting for you to make a move"],
+                        [83, "A little less conversation, and a little more touch my body"], [88, "'Cause I'm so into you, into you, into you"],
+                        [95, "This could take some time"], [101, "Made too many mistakes, better get this right"],
+                        [110, "Oh baby, look what you started"], [117, "Been waiting and waiting for you to make a move"],
                         [129, "So baby, come light me up, and maybe I'll let you on it"],
-                        [137, "A little less conversation, and a little more touch my body"],
-                        [142, "'Cause I'm so into you, into you, into you"],
-                        [167, "Tell me what you came here for"],
-                        [172, "'Cause I can't, I can't wait no more"],
-                        [176, "I'm on the edge of no control"],
-                        [181, "And I need, I need you to know"],
-                        [185, "So baby, come light me up, and maybe I'll let you on it"],
-                        [221, "So come light me up, my baby"],
+                        [137, "A little less conversation, and a little more touch my body"], [142, "'Cause I'm so into you, into you, into you"],
+                        [167, "Tell me what you came here for"], [172, "'Cause I can't, I can't wait no more"],
+                        [176, "I'm on the edge of no control"], [181, "And I need, I need you to know"],
+                        [185, "So baby, come light me up, and maybe I'll let you on it"], [221, "So come light me up, my baby"],
                         [235, "'Cause I'm so into you, I'm so into you"]
                     ]
                 },
                 {
+                    id: "magnolia",
                     title: "Magnolia",
                     artist: "Track 03",
                     src: "{{ asset('audio/the-words-you-long-to-hear.mp3') }}",
                     cover: makeCover("MAGNOLIA", "#991B1B"),
                     durationLabel: "4:14",
                     lyrics: [
-                        [0, "♪ Intro ♪"],
-                        [10, "Wrecking balls and million stones will never take away"],
-                        [17, "My strongest will to say the words you long to hear"],
-                        [26, "Funny faces in mind that came to stay"],
-                        [32, "With nothing to say, maybe I'm trying too hard"],
-                        [41, "Close my eyes and I try to see the things"],
-                        [47, "That I don't wanna see, fortunately try to deny"],
-                        [58, "I want to, I just want to flee"],
-                        [61, "To flee from this elegy"],
-                        [65, "Those funny faces in mind, but for me"],
-                        [72, "Take my money and I'll pay for all my sins"],
-                        [78, "I don't know where to begin, I do things you've never seen"],
-                        [87, "The art of chasing you leaves me empty for years"],
-                        [94, "And that's not a metaphor for funny faces of mine"],
-                        [104, "I want to, I just want to flee, to flee from this elegy"],
-                        [110, "Apology is nothing to you"],
-                        [118, "My beauty, you're true totally, knocking on my broken bones"],
-                        [126, "Those funny faces in mind, but for me"],
-                        [132, "Wrecking balls and million stones will never take away"],
-                        [139, "My strongest will to say the words you long to hear"],
-                        [146, "The city's falling down and down this very old long way"],
-                        [153, "I don't need to say more, the words you long to hear"],
-                        [161, "Wrecking balls and million stones will never take away"],
-                        [168, "My strongest will to say the words you long to hear"],
-                        [175, "The city's falling down and down this very old long way"],
-                        [183, "I don't need to say more, the words you long to hear"],
-                        [190, "I don't need to say more, just no more"],
-                        [196, "The words you long to hear"],
-                        [209, "My strongest will to say the words you long to hear"],
-                        [224, "I don't need to say more, the words you long to hear"],
+                        [0, "♪ Intro ♪"], [10, "Wrecking balls and million stones will never take away"],
+                        [17, "My strongest will to say the words you long to hear"], [26, "Funny faces in mind that came to stay"],
+                        [32, "With nothing to say, maybe I'm trying too hard"], [41, "Close my eyes and I try to see the things"],
+                        [47, "That I don't wanna see, fortunately try to deny"], [58, "I want to, I just want to flee"],
+                        [61, "To flee from this elegy"], [65, "Those funny faces in mind, but for me"],
+                        [72, "Take my money and I'll pay for all my sins"], [78, "I don't know where to begin, I do things you've never seen"],
+                        [87, "The art of chasing you leaves me empty for years"], [94, "And that's not a metaphor for funny faces of mine"],
+                        [104, "I want to, I just want to flee, to flee from this elegy"], [110, "Apology is nothing to you"],
+                        [118, "My beauty, you're true totally, knocking on my broken bones"], [126, "Those funny faces in mind, but for me"],
+                        [132, "Wrecking balls and million stones will never take away"], [139, "My strongest will to say the words you long to hear"],
+                        [146, "The city's falling down and down this very old long way"], [153, "I don't need to say more, the words you long to hear"],
+                        [161, "Wrecking balls and million stones will never take away"], [168, "My strongest will to say the words you long to hear"],
+                        [175, "The city's falling down and down this very old long way"], [183, "I don't need to say more, the words you long to hear"],
+                        [190, "I don't need to say more, just no more"], [196, "The words you long to hear"],
+                        [209, "My strongest will to say the words you long to hear"], [224, "I don't need to say more, the words you long to hear"],
                         [231, "I don't need to say more, just no more, the words you long to hear"]
                     ]
                 },
                 {
+                    id: "cinderella",
                     title: "Cinderella ft. Ty Dolla $ign",
                     artist: "Mac Miller & Ty Dolla $ign",
                     src: "{{ asset('audio/cinderella.mp3') }}",
                     cover: makeCover("CINDERELLA", "#0F766E"),
                     durationLabel: "8:00",
                     lyrics: [
-                        [0, "Uh, $ign"],
-                        [7, "Oh, no, no, no, no, no, no, no, no, no, no, no ($ign)"],
-                        [13, "I been waitin' all night for this moment"],
-                        [17, "I been waitin' all year for this moment"],
-                        [20, "I been picturin' you takin' off your clothes for me"],
-                        [24, "I been literally curvin' all these hoes for you"],
-                        [28, "Daddy told you, better bring your ass home"],
-                        [31, "Cinderella, better get your ass home"],
-                        [34, "Man, I swear that parents just don't understand"],
-                        [38, "You ain't gotta be old to be a man"],
-                        [41, "Take my hand, come with me to my room"],
-                        [47, "Girl, I got a suite at the SLS, uh"],
-                        [51, "I already know you got expensive taste, ayy"],
-                        [55, "Take my hand, follow me to my room"],
-                        [61, "Tell your little friends you gon' be alright"],
-                        [64, "Girl, I got a plan for the whole night"],
+                        [0, "Uh, $ign"], [7, "Oh, no, no, no, no, no, no, no, no, no, no, no ($ign)"],
+                        [13, "I been waitin' all night for this moment"], [17, "I been waitin' all year for this moment"],
+                        [20, "I been picturin' you takin' off your clothes for me"], [24, "I been literally curvin' all these hoes for you"],
+                        [28, "Daddy told you, better bring your ass home"], [31, "Cinderella, better get your ass home"],
+                        [34, "Man, I swear that parents just don't understand"], [38, "You ain't gotta be old to be a man"],
+                        [41, "Take my hand, come with me to my room"], [47, "Girl, I got a suite at the SLS, uh"],
+                        [51, "I already know you got expensive taste, ayy"], [55, "Take my hand, follow me to my room"],
+                        [61, "Tell your little friends you gon' be alright"], [64, "Girl, I got a plan for the whole night"],
                         [68, "Okay, your legs just like a store, they open up and you got people in line"],
-                        [72, "Been there every night for weeks at a time"],
-                        [75, "You in my dreams, that's why I sleep all the time"],
-                        [78, "Just to hear you say \"I love you,\" just to touch you, just to leave you behind"],
-                        [82, "I told you, you don't have to worry, you'll be fine"],
-                        [86, "This type of thing, I heard it happen all the time, yeah"],
-                        [89, "I just wanna see you fly"],
-                        [92, "Because your fragrance got me faded, you be keepin' me high"],
-                        [96, "Said, \"Nothin' better than the first time\""],
-                        [98, "I'll be at your service like the check-in at the curbside"],
-                        [102, "You don't have to spend another second on this earth dry"],
-                        [105, "Wet you like a fresh pool, go a second and a third time"],
-                        [109, "Left you a perverse mind"],
-                        [111, "And when you hungry, I can chef you up a stir fry"],
-                        [114, "Get you some dessert wine, elevate your third eye"],
-                        [118, "First prize, Nobel, get a piece, your clothes off, turn around, lemme see"],
-                        [123, "I been waitin' all night for this moment"],
-                        [127, "I been waitin' all year for this moment"],
-                        [130, "I been picturin' you takin' off your clothes for me"],
-                        [134, "I been literally curvin' all these hoes for you"],
-                        [138, "Daddy told you, better bring your ass home"],
-                        [141, "Cinderella, better get your ass home"],
-                        [145, "Man, I swear that parents just don't understand"],
-                        [148, "You ain't gotta be old to be a man"],
-                        [151, "Take my hand, come with me to my room"],
-                        [158, "Girl, I got a suite at the SLS, uh"],
-                        [162, "I already know you got expensive taste, uh"],
-                        [165, "Take my hand, follow me to my room"],
-                        [171, "Tell your little friends you gon' be alright"],
-                        [175, "Girl, I got a plan for the whole night (Yeah)"],
-                        [179, "Okay, I came up with a plan, it was"],
-                        [181, "Take you by the hand and bring you somewhere where the sand is"],
-                        [185, "Soon as we landed, we went straight into the room and played the music, started dancin'"],
-                        [189, "You was takin' off your pants, it look like Dorothy ain't in Kansas anymore"],
-                        [193, "I do you like a chore, we started on the bed and then we movin' to the floor"],
-                        [198, "You started gettin' crazy, told me fuck you like a whore"],
-                        [201, "I thought you was an angel, now you yellin' to the Lord"],
-                        [205, "You used to tell me all the time I ain't ya type"],
-                        [209, "Now you always wanna spend the night, now I'm doin' everything you like"],
-                        [215, "When I'm inside your pussy, damn, it feels so right (Yeah)"],
-                        [219, "But I still respect ya game, every time I'm outta line, you always set me straight"],
-                        [224, "The sex is great, for Heaven's sakes, I need it every day"],
-                        [228, "I yell your name, Cinderella, never gonna find nobody better, all my life"],
-                        [234, "I been waitin' all night for this moment"],
-                        [237, "I been waitin' all year for this moment"],
-                        [241, "I been picturin' you takin' off your clothes for me"],
-                        [244, "I been literally curvin' all these hoes for you"],
-                        [248, "Daddy told you, better bring your ass home"],
-                        [251, "Cinderella, better get your ass home"],
-                        [254, "Man, I swear that parents just don't understand"],
-                        [258, "You ain't gotta be old to be a man"],
-                        [261, "Take my hand, come with me to my room"],
-                        [268, "Girl, I got a suite at the SLS, uh"],
-                        [271, "I already know you got expensive taste, uh"],
-                        [275, "Take my hand, follow me to my room"],
-                        [281, "Tell your little friends you gon' be alright"],
-                        [285, "Girl, I got a plan for the whole night, ayy"],
-                        [289, "♪ Guitar Solo ♪"],
-                        [346, "Hey now, I'm sayin', my only way out is a way in"],
-                        [355, "I won't stop 'til you mine, no way"],
-                        [361, "Well, all my days now, they changin'"],
-                        [366, "I got angels, no more Satan, looks like God's on my side this time, yeah"],
-                        [378, "Been meanin' to tell ya, you lookin' better every day"],
-                        [385, "Write you letters, it's only right that right after love, I write my name, yeah"],
-                        [395, "If it's forever or never, it's all the same"],
-                        [401, "Under the weather, feel much better when that weather isn't rain, yeah"],
-                        [411, "Ooh, Cinderella, don't you run out of time"],
-                        [419, "It feels like you've been takin' all day, yeah"],
-                        [427, "Well, wherever you came from, wherever you goin', I promise I'm not far behind, yeah"],
-                        [436, "So don't you dare throw this away"],
-                        [444, "I've been meanin' to tell ya, you look better every day"],
-                        [451, "Write you letters, it's only right that right after love, I write my name, yeah"],
-                        [461, "And if it's forever or never, it's all the same"],
-                        [467, "Under the weather, feel much better when that weather isn't rain"]
+                        [123, "I been waitin' all night for this moment"], [179, "Okay, I came up with a plan, it was"],
+                        [234, "I been waitin' all night for this moment"], [289, "♪ Guitar Solo ♪"],
+                        [346, "Hey now, I'm sayin', my only way out is a way in"], [378, "Been meanin' to tell ya, you lookin' better every day"],
+                        [411, "Ooh, Cinderella, don't you run out of time"], [467, "Under the weather, feel much better when that weather isn't rain"]
                     ]
                 }
             ];
 
+            const STORAGE_KEY = 'uas_into_playlists_v1';
+            let customPlaylists = [];
+            try {
+                customPlaylists = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+            } catch (e) {
+                customPlaylists = [];
+            }
+
+            let activePlaylistId = 'all';
+            let currentTrackIndex = 0;
+            let queue = [1, 2];
+            let lastVolume = 0.9;
+            let trackButtons = [];
+            let lyricEls = [];
+            let lastLyricIndex = -1;
+
             const bgLayer = document.getElementById('bg-3d-layer');
             const shell = document.getElementById('app-shell');
             const orb = document.getElementById('cursor-liquid-orb');
+            const playlistCreateForm = document.getElementById('playlist-create-form');
+            const newPlaylistInput = document.getElementById('new-playlist-name');
+            const playlistChips = document.getElementById('playlist-chips');
+            const activePlaylistHeading = document.getElementById('active-playlist-heading');
             const playlistBox = document.getElementById('playlist-box');
             const playlistSlider = document.getElementById('playlist-slider');
             const searchInput = document.getElementById('search-input');
             const heroCover = document.getElementById('hero-cover');
             const heroTitle = document.getElementById('hero-title');
-            const heroArtist = document.getElementById('hero-artist');
+            const heroArtistBtn = document.getElementById('hero-artist-btn');
             const lyricsTrack = document.getElementById('lyrics-track');
             const playerCover = document.getElementById('player-cover');
             const playerTitle = document.getElementById('player-title');
-            const playerArtist = document.getElementById('player-artist');
+            const playerArtistBtn = document.getElementById('player-artist-btn');
             const playBtn = document.getElementById('play-btn');
             const prevBtn = document.getElementById('prev-btn');
             const nextBtn = document.getElementById('next-btn');
             const progressRange = document.getElementById('progress-range');
             const volumeRange = document.getElementById('volume-range');
+            const volumeLabel = document.getElementById('volume-label');
+            const muteBtn = document.getElementById('mute-btn');
+            const queueOpenBtn = document.getElementById('queue-open-btn');
             const currentTimeEl = document.getElementById('current-time');
             const durationTimeEl = document.getElementById('duration-time');
             const audioEl = document.getElementById('bg-audio');
+            const modalBackdrop = document.getElementById('modal-backdrop');
+            const modalTitle = document.getElementById('modal-title');
+            const modalBody = document.getElementById('modal-body');
+            const modalCloseBtn = document.getElementById('modal-close-btn');
 
-            let currentTrackIndex = 0;
-            let trackButtons = [];
-            let lyricEls = [];
-            let lastLyricIndex = -1;
+            function savePlaylists() {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(customPlaylists));
+            }
 
             function formatTime(seconds) {
-                if (!Number.isFinite(seconds) || seconds < 0) {
-                    return '0:00';
-                }
+                if (!Number.isFinite(seconds) || seconds < 0) { return '0:00'; }
                 const mins = Math.floor(seconds / 60);
                 const secs = Math.floor(seconds % 60);
                 return mins + ':' + (secs < 10 ? '0' : '') + secs;
             }
 
-            function positionPlaylistSlider(index) {
-                const btn = trackButtons[index];
-                if (!btn || btn.style.display === 'none') {
+            function openModal(title, renderFn) {
+                modalTitle.textContent = title;
+                modalBody.innerHTML = '';
+                renderFn(modalBody);
+                modalBackdrop.classList.add('is-open');
+            }
+
+            function closeModal() {
+                modalBackdrop.classList.remove('is-open');
+            }
+
+            modalCloseBtn.addEventListener('click', closeModal);
+            modalBackdrop.addEventListener('click', function (e) { if (e.target === modalBackdrop) { closeModal(); } });
+            window.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeModal(); } });
+
+            function showArtistModal(artistName) {
+                const info = artists[artistName] || { origin: '-', genre: '-', bio: 'Belum ada data artis.' };
+                openModal('Artis: ' + artistName, function (body) {
+                    body.innerHTML =
+                        '<div><strong>Asal:</strong> ' + info.origin + '</div>' +
+                        '<div><strong>Genre:</strong> ' + info.genre + '</div>' +
+                        '<p style="margin:4px 0 0;">' + info.bio + '</p>';
+                });
+            }
+
+            function updateQueueButton() {
+                queueOpenBtn.textContent = 'Antrian (' + queue.length + ')';
+            }
+
+            function showQueueModal() {
+                openModal('Antrian Lagu Selanjutnya', function (body) {
+                    if (queue.length === 0) {
+                        body.innerHTML = '<p style="margin:0;">Antrian kosong. Tekan tombol <strong>+Q</strong> pada lagu untuk menambah antrian.</p>';
+                        return;
+                    }
+                    const ul = document.createElement('ul');
+                    ul.className = 'queue-list';
+                    queue.forEach(function (trackIdx, qPos) {
+                        const t = tracks[trackIdx];
+                        const li = document.createElement('li');
+                        li.className = 'queue-item';
+                        li.innerHTML =
+                            '<div><strong>' + (qPos + 1) + '. ' + t.title + '</strong><div style="font-size:0.76rem;">' + t.artist + '</div></div>' +
+                            '<div style="display:flex;gap:6px;">' +
+                                '<button type="button" class="mini-btn" data-play="' + qPos + '">Putar</button>' +
+                                '<button type="button" class="chip-del" data-del="' + qPos + '" aria-label="Hapus dari antrian">x</button>' +
+                            '</div>';
+                        ul.appendChild(li);
+                    });
+                    body.appendChild(ul);
+
+                    ul.addEventListener('click', function (e) {
+                        const playPos = e.target.getAttribute('data-play');
+                        const delPos = e.target.getAttribute('data-del');
+                        if (playPos !== null) {
+                            const idx = queue.splice(Number(playPos), 1)[0];
+                            updateQueueButton();
+                            loadTrack(idx, true);
+                            closeModal();
+                        } else if (delPos !== null) {
+                            queue.splice(Number(delPos), 1);
+                            updateQueueButton();
+                            showQueueModal();
+                        }
+                    });
+                });
+            }
+
+            function showAddToPlaylistModal(trackIdx) {
+                const t = tracks[trackIdx];
+                openModal('Masukkan ke Playlist: ' + t.title, function (body) {
+                    if (customPlaylists.length === 0) {
+                        body.innerHTML = '<p style="margin:0;">Belum ada playlist buatan. Buat playlist baru terlebih dahulu di sidebar kiri.</p>';
+                        return;
+                    }
+                    customPlaylists.forEach(function (pl) {
+                        const exists = pl.trackIds.includes(t.id);
+                        const row = document.createElement('div');
+                        row.className = 'queue-item';
+                        row.innerHTML =
+                            '<span><strong>' + pl.name + '</strong> (' + pl.trackIds.length + ' lagu)</span>' +
+                            '<button type="button" class="mini-btn">' + (exists ? 'Keluarkan' : '+ Tambah') + '</button>';
+                        row.querySelector('button').addEventListener('click', function () {
+                            if (exists) {
+                                pl.trackIds = pl.trackIds.filter(function (id) { return id !== t.id; });
+                            } else {
+                                pl.trackIds.push(t.id);
+                            }
+                            savePlaylists();
+                            renderPlaylistChips();
+                            renderTrackList();
+                            showAddToPlaylistModal(trackIdx);
+                        });
+                        body.appendChild(row);
+                    });
+                });
+            }
+
+            function getVisibleTrackIndices() {
+                const q = searchInput.value.trim().toLowerCase();
+                let indices = tracks.map(function (_, i) { return i; });
+                if (activePlaylistId !== 'all') {
+                    const pl = customPlaylists.find(function (p) { return p.id === activePlaylistId; });
+                    indices = pl ? indices.filter(function (i) { return pl.trackIds.includes(tracks[i].id); }) : [];
+                }
+                if (q) {
+                    indices = indices.filter(function (i) {
+                        return tracks[i].title.toLowerCase().includes(q) || tracks[i].artist.toLowerCase().includes(q);
+                    });
+                }
+                return indices;
+            }
+
+            function positionPlaylistSlider() {
+                const btn = trackButtons.find(function (b) { return Number(b.dataset.trackIndex) === currentTrackIndex; });
+                if (!btn) {
                     playlistSlider.style.opacity = '0';
                     return;
                 }
                 playlistSlider.style.opacity = '1';
                 playlistSlider.style.height = btn.offsetHeight + 'px';
                 playlistSlider.style.transform = 'translate3d(0, ' + btn.offsetTop + 'px, 0)';
+            }
+
+            function renderPlaylistChips() {
+                playlistChips.innerHTML = '';
+                const allBtn = document.createElement('button');
+                allBtn.type = 'button';
+                allBtn.className = 'mini-btn' + (activePlaylistId === 'all' ? ' is-active' : '');
+                allBtn.textContent = 'Semua Lagu (' + tracks.length + ')';
+                allBtn.addEventListener('click', function () {
+                    activePlaylistId = 'all';
+                    activePlaylistHeading.textContent = 'Daftar Lagu';
+                    renderPlaylistChips();
+                    renderTrackList();
+                });
+                playlistChips.appendChild(allBtn);
+
+                customPlaylists.forEach(function (pl) {
+                    const wrap = document.createElement('span');
+                    wrap.className = 'playlist-chip-wrap';
+                    const chip = document.createElement('button');
+                    chip.type = 'button';
+                    chip.className = 'mini-btn' + (activePlaylistId === pl.id ? ' is-active' : '');
+                    chip.textContent = pl.name + ' (' + pl.trackIds.length + ')';
+                    chip.addEventListener('click', function () {
+                        activePlaylistId = pl.id;
+                        activePlaylistHeading.textContent = 'Playlist: ' + pl.name;
+                        renderPlaylistChips();
+                        renderTrackList();
+                    });
+
+                    const del = document.createElement('button');
+                    del.type = 'button';
+                    del.className = 'chip-del';
+                    del.textContent = 'x';
+                    del.setAttribute('aria-label', 'Hapus playlist ' + pl.name);
+                    del.addEventListener('click', function () {
+                        customPlaylists = customPlaylists.filter(function (p) { return p.id !== pl.id; });
+                        if (activePlaylistId === pl.id) {
+                            activePlaylistId = 'all';
+                            activePlaylistHeading.textContent = 'Daftar Lagu';
+                        }
+                        savePlaylists();
+                        renderPlaylistChips();
+                        renderTrackList();
+                    });
+
+                    wrap.appendChild(chip);
+                    wrap.appendChild(del);
+                    playlistChips.appendChild(wrap);
+                });
+            }
+
+            function renderTrackList() {
+                playlistBox.querySelectorAll('.track-row, .empty-msg').forEach(function (el) { el.remove(); });
+                trackButtons = [];
+                const visible = getVisibleTrackIndices();
+                if (visible.length === 0) {
+                    const empty = document.createElement('p');
+                    empty.className = 'empty-msg';
+                    empty.style.cssText = 'margin:6px 0;font-size:0.82rem;';
+                    empty.textContent = 'Belum ada lagu di tampilan ini.';
+                    playlistBox.appendChild(empty);
+                    positionPlaylistSlider();
+                    return;
+                }
+
+                visible.forEach(function (idx) {
+                    const track = tracks[idx];
+                    const row = document.createElement('div');
+                    row.className = 'track-row';
+                    row.dataset.trackIndex = String(idx);
+                    row.innerHTML =
+                        '<img class="track-cover-thumb" src="' + track.cover + '" alt="' + track.title + '">' +
+                        '<div style="min-width:0;">' +
+                            '<button type="button" class="track-play-area" style="width:100%;"><div class="track-row-title">' + track.title + '</div></button>' +
+                            '<button type="button" class="artist-link">' + track.artist + '</button>' +
+                        '</div>' +
+                        '<div class="track-actions">' +
+                            '<button type="button" class="mini-btn" title="Masukkan ke Playlist">+PL</button>' +
+                            '<button type="button" class="mini-btn" title="Tambahkan ke Antrian">+Q</button>' +
+                        '</div>';
+
+                    row.querySelector('.track-cover-thumb').addEventListener('click', function () { loadTrack(idx, true); });
+                    row.querySelector('.track-play-area').addEventListener('click', function () { loadTrack(idx, true); });
+                    row.querySelector('.artist-link').addEventListener('click', function () { showArtistModal(track.artist); });
+                    const actionBtns = row.querySelectorAll('.track-actions .mini-btn');
+                    actionBtns[0].addEventListener('click', function () { showAddToPlaylistModal(idx); });
+                    actionBtns[1].addEventListener('click', function () {
+                        queue.push(idx);
+                        updateQueueButton();
+                    });
+
+                    playlistBox.appendChild(row);
+                    trackButtons.push(row);
+                });
+                positionPlaylistSlider();
             }
 
             function renderLyrics(lyrics) {
@@ -982,18 +1138,10 @@
                 const lyrics = tracks[currentTrackIndex].lyrics;
                 let activeIdx = 0;
                 for (let i = 0; i < lyrics.length; i++) {
-                    if (timeSec >= lyrics[i][0]) {
-                        activeIdx = i;
-                    } else {
-                        break;
-                    }
+                    if (timeSec >= lyrics[i][0]) { activeIdx = i; } else { break; }
                 }
-                if (activeIdx === lastLyricIndex) {
-                    return;
-                }
-                if (lastLyricIndex >= 0 && lyricEls[lastLyricIndex]) {
-                    lyricEls[lastLyricIndex].classList.remove('is-active');
-                }
+                if (activeIdx === lastLyricIndex) { return; }
+                if (lastLyricIndex >= 0 && lyricEls[lastLyricIndex]) { lyricEls[lastLyricIndex].classList.remove('is-active'); }
                 lastLyricIndex = activeIdx;
                 const activeEl = lyricEls[activeIdx];
                 if (activeEl) {
@@ -1010,80 +1158,71 @@
                 heroCover.src = track.cover;
                 heroCover.alt = track.title;
                 heroTitle.textContent = track.title;
-                heroArtist.textContent = track.artist;
+                heroArtistBtn.textContent = track.artist;
                 playerCover.src = track.cover;
                 playerCover.alt = track.title;
                 playerTitle.textContent = track.title;
-                playerArtist.textContent = track.artist;
+                playerArtistBtn.textContent = track.artist;
                 durationTimeEl.textContent = track.durationLabel;
                 currentTimeEl.textContent = '0:00 (0 dtk)';
                 progressRange.value = 0;
                 renderLyrics(track.lyrics);
                 updateLyrics(0);
-                positionPlaylistSlider(index);
-
-                if (shouldPlay) {
-                    audioEl.play().catch(function () {});
-                }
+                positionPlaylistSlider();
+                if (shouldPlay) { audioEl.play().catch(function () {}); }
             }
 
-            tracks.forEach(function (track, idx) {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'track-row';
-                btn.innerHTML =
-                    '<img class="track-cover-thumb" src="' + track.cover + '" alt="' + track.title + '">' +
-                    '<div class="track-row-meta">' +
-                        '<div class="track-row-title">' + track.title + '</div>' +
-                        '<div class="track-row-artist">' + track.artist + '</div>' +
-                    '</div>' +
-                    '<span class="track-row-dur">' + track.durationLabel + '</span>';
-                btn.addEventListener('click', function () {
-                    loadTrack(idx, true);
-                });
-                playlistBox.appendChild(btn);
-                trackButtons.push(btn);
+            function playNextTrack() {
+                if (queue.length > 0) {
+                    const nextIdx = queue.shift();
+                    updateQueueButton();
+                    loadTrack(nextIdx, true);
+                    return;
+                }
+                loadTrack((currentTrackIndex + 1) % tracks.length, true);
+            }
+
+            function syncVolumeUi() {
+                const effective = audioEl.muted ? 0 : audioEl.volume;
+                volumeRange.value = String(effective);
+                volumeLabel.textContent = Math.round(effective * 100) + '%';
+                muteBtn.textContent = audioEl.muted || effective === 0 ? 'Unmute' : 'Mute';
+            }
+
+            playlistCreateForm.addEventListener('submit', function (e) {
+                e.preventDefault();
+                const name = newPlaylistInput.value.trim();
+                if (!name) { return; }
+                const id = 'pl-' + Date.now();
+                customPlaylists.push({ id: id, name: name, trackIds: [] });
+                newPlaylistInput.value = '';
+                activePlaylistId = id;
+                activePlaylistHeading.textContent = 'Playlist: ' + name;
+                savePlaylists();
+                renderPlaylistChips();
+                renderTrackList();
             });
 
-            searchInput.addEventListener('input', function () {
-                const q = searchInput.value.trim().toLowerCase();
-                trackButtons.forEach(function (btn, idx) {
-                    const t = tracks[idx];
-                    const matches = t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q);
-                    btn.style.display = matches ? 'grid' : 'none';
-                });
-                positionPlaylistSlider(currentTrackIndex);
-            });
+            searchInput.addEventListener('input', renderTrackList);
+            heroArtistBtn.addEventListener('click', function () { showArtistModal(tracks[currentTrackIndex].artist); });
+            playerArtistBtn.addEventListener('click', function () { showArtistModal(tracks[currentTrackIndex].artist); });
+            queueOpenBtn.addEventListener('click', showQueueModal);
 
             playBtn.addEventListener('click', function () {
-                if (audioEl.paused) {
-                    audioEl.play().catch(function () {});
-                } else {
-                    audioEl.pause();
-                }
+                if (audioEl.paused) { audioEl.play().catch(function () {}); } else { audioEl.pause(); }
             });
-
-            prevBtn.addEventListener('click', function () {
-                loadTrack((currentTrackIndex - 1 + tracks.length) % tracks.length, true);
-            });
-
-            nextBtn.addEventListener('click', function () {
-                loadTrack((currentTrackIndex + 1) % tracks.length, true);
-            });
+            prevBtn.addEventListener('click', function () { loadTrack((currentTrackIndex - 1 + tracks.length) % tracks.length, true); });
+            nextBtn.addEventListener('click', playNextTrack);
 
             audioEl.addEventListener('play', function () { playBtn.textContent = 'Pause'; });
             audioEl.addEventListener('pause', function () { playBtn.textContent = 'Play'; });
-            audioEl.addEventListener('ended', function () {
-                loadTrack((currentTrackIndex + 1) % tracks.length, true);
-            });
-
+            audioEl.addEventListener('ended', playNextTrack);
             audioEl.addEventListener('loadedmetadata', function () {
                 if (Number.isFinite(audioEl.duration)) {
                     progressRange.max = audioEl.duration;
                     durationTimeEl.textContent = formatTime(audioEl.duration);
                 }
             });
-
             audioEl.addEventListener('timeupdate', function () {
                 const t = audioEl.currentTime || 0;
                 if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
@@ -1094,15 +1233,27 @@
                 updateLyrics(t);
             });
 
-            progressRange.addEventListener('input', function () {
-                audioEl.currentTime = parseFloat(progressRange.value) || 0;
-            });
+            progressRange.addEventListener('input', function () { audioEl.currentTime = parseFloat(progressRange.value) || 0; });
 
             volumeRange.addEventListener('input', function () {
-                audioEl.volume = parseFloat(volumeRange.value);
+                const val = parseFloat(volumeRange.value);
+                audioEl.volume = val;
+                audioEl.muted = val === 0;
+                if (val > 0) { lastVolume = val; }
+                syncVolumeUi();
             });
 
-            /* 3D Background + Liquid Glass Cursor Orb */
+            muteBtn.addEventListener('click', function () {
+                if (audioEl.muted || audioEl.volume === 0) {
+                    audioEl.muted = false;
+                    audioEl.volume = lastVolume > 0 ? lastVolume : 0.9;
+                } else {
+                    lastVolume = audioEl.volume;
+                    audioEl.muted = true;
+                }
+                syncVolumeUi();
+            });
+
             window.addEventListener('pointermove', function (event) {
                 const nx = (event.clientX / window.innerWidth) * 2 - 1;
                 const ny = (event.clientY / window.innerHeight) * 2 - 1;
@@ -1114,12 +1265,16 @@
 
             shell.addEventListener('pointerenter', function () { orb.classList.add('is-visible'); });
             shell.addEventListener('pointerleave', function () { orb.classList.remove('is-visible'); });
-            window.addEventListener('resize', function () { positionPlaylistSlider(currentTrackIndex); });
+            window.addEventListener('resize', positionPlaylistSlider);
 
-            /* Autoplay on first open only, skip on refresh */
+            renderPlaylistChips();
+            renderTrackList();
+            updateQueueButton();
+            audioEl.volume = lastVolume;
+            syncVolumeUi();
+
             const navEntry = performance.getEntriesByType('navigation')[0];
             let pendingAutoplay = !(navEntry && navEntry.type === 'reload');
-            audioEl.volume = 0.9;
             loadTrack(0, pendingAutoplay);
 
             if (pendingAutoplay) {
