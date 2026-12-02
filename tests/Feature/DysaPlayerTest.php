@@ -3,6 +3,8 @@
 use App\Models\Song;
 use Database\Seeders\DysaCatalogSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 
 uses(LazilyRefreshDatabase::class);
 
@@ -16,6 +18,8 @@ it('renders the modular DYSA player home page with seeded songs', function () {
 });
 
 it('searches songs and artists via dysa search endpoint', function () {
+    Cache::flush();
+    Http::fake(['*' => Http::response([], 200)]);
     $this->seed(DysaCatalogSeeder::class);
 
     $this->getJson('/dysa/search?q=Bleachers')

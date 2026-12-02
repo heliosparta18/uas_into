@@ -11,6 +11,7 @@ use App\Models\Song;
 use App\Models\User;
 use App\Services\AudioUploadService;
 use App\Services\MetadataFetcherService;
+use App\Services\MusicCatalogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -224,6 +225,58 @@ class PlayerController extends Controller
         return response()->json(['is_followed' => $artist->is_followed, 'artist' => $artist]);
     }
 
+    public function trending(MusicCatalogService $catalog): JsonResponse
+    {
+        return response()->json([
+            'tracks' => $catalog->getTrending(20),
+        ]);
+    }
+
+    public function storeOnDemand(Request $request, MusicCatalogService $catalog): JsonResponse
+    {
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'artist_name' => ['required', 'string', 'max:255'],
+            'album_name' => ['nullable', 'string', 'max:255'],
+            'genre' => ['nullable', 'string', 'max:120'],
+            'release_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
+            'duration' => ['nullable', 'integer', 'min:1'],
+            'file_url' => ['required', 'string', 'max:1000'],
+            'cover_url' => ['nullable', 'string', 'max:1000'],
+            'lrc_lyrics' => ['nullable', 'string'],
+            'is_explicit' => ['nullable', 'boolean'],
+        ]);
+
+        $song = $catalog->persistTrack($data);
+
+        return response()->json([
+            'song' => $this->formatSong($song),
+        ], 201);
+    }
+
+    public function fetchOnlineLyrics(Request $request, MusicCatalogService $catalog): JsonResponse
+    {
+        $title = trim($request->string('title')->toString());
+        $artist = trim($request->string('artist')->toString());
+        $songId = $request->integer('song_id');
+
+        if ($title === '' || $artist === '') {
+            return response()->json(['lrc_lyrics' => null]);
+        }
+
+        $lyrics = $catalog->fetchLyricsForTrack($title, $artist);
+
+        if ($lyrics !== null && $songId > 0) {
+            $song = Song::query()->find($songId);
+            if ($song !== null && empty($song->lrc_lyrics)) {
+                $song->lrc_lyrics = $lyrics;
+                $song->save();
+            }
+        }
+
+        return response()->json(['lrc_lyrics' => $lyrics]);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -238,7 +291,9 @@ class PlayerController extends Controller
             'genre' => $song->genre ?? 'Music',
             'release_year' => $song->release_year,
             'duration' => $song->duration,
-            'file_url' => asset($song->file_path),
+            'file_url' => str_starts_with((string) $song->file_path, 'http')
+                ? $song->file_path
+                : asset($song->file_path),
             'cover_url' => $song->cover_url,
             'lrc_lyrics' => $song->lrc_lyrics,
             'lyrics_offset' => (float) ($song->lyrics_offset ?? 0),

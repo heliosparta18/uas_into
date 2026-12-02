@@ -11,7 +11,10 @@ Route::get('/playlist/{shareToken}', [PlayerController::class, 'index'])->name('
 
 Route::prefix('dysa')->group(function (): void {
     Route::get('/search', [SearchController::class, 'index'])->name('dysa.search');
+    Route::get('/catalog/trending', [PlayerController::class, 'trending'])->name('dysa.catalog.trending');
+    Route::get('/lyrics/fetch', [PlayerController::class, 'fetchOnlineLyrics'])->name('dysa.lyrics.fetch');
 
+    Route::post('/songs/on-demand', [PlayerController::class, 'storeOnDemand'])->name('dysa.songs.on-demand');
     Route::post('/songs/upload', [PlayerController::class, 'uploadSong'])->name('dysa.songs.upload');
     Route::put('/songs/{song}', [PlayerController::class, 'updateSong'])->name('dysa.songs.update');
     Route::post('/songs/{song}/fetch-metadata', [PlayerController::class, 'fetchMetadata'])->name('dysa.songs.fetch');

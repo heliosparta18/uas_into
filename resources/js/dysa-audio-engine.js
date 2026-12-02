@@ -40,6 +40,9 @@
 
     const state = {
         songs: Array.isArray(boot.songs) ? boot.songs : [],
+        onlineTracks: new Map(),
+        trendingTracks: [],
+        activeOnlineTrack: null,
         playlists: Array.isArray(boot.playlists) ? boot.playlists : [],
         artists: Array.isArray(boot.artists) ? boot.artists : [],
         likedIds: new Set(Array.isArray(boot.likedSongIds) ? boot.likedSongIds.map(Number) : (Array.isArray(boot.likedIds) ? boot.likedIds.map(Number) : [])),
@@ -136,6 +139,7 @@
 
         homeQuickGrid: document.getElementById('home-quick-grid'),
         homeSmartMixes: document.getElementById('home-smart-mixes'),
+        homeTrendingGrid: document.getElementById('home-trending-grid'),
         homeTracksGrid: document.getElementById('home-tracks-grid'),
 
         searchInput: document.getElementById('search-input'),
@@ -492,7 +496,80 @@
     }
 
     function getSongById(id) {
+        if (id && state.activeOnlineTrack && String(state.activeOnlineTrack.external_id) === String(id)) {
+            return state.activeOnlineTrack;
+        }
         return state.songs.find((s) => Number(s.id) === Number(id)) || null;
+    }
+
+    function registerOnlineTracks(tracks) {
+        (tracks || []).forEach((t) => {
+            const key = t.external_id || t.file_url;
+            if (key) {
+                t._onlineKey = key;
+                state.onlineTracks.set(key, t);
+            }
+        });
+    }
+
+    async function ensureTrackPersisted(track) {
+        if (!track) return null;
+        if (track.id) return track;
+        const existing = state.songs.find((s) => s.file_path === track.file_url || s.file_url === track.file_url);
+        if (existing) {
+            track.id = existing.id;
+            return existing;
+        }
+        try {
+            const res = await apiFetch('/dysa/songs/on-demand', {
+                method: 'POST',
+                body: JSON.stringify({
+                    title: track.title,
+                    artist_name: track.artist_name,
+                    album_name: track.album_name,
+                    genre: track.genre,
+                    release_year: track.release_year,
+                    duration: track.duration,
+                    file_url: track.file_url,
+                    cover_url: track.cover_url,
+                    lrc_lyrics: track.lrc_lyrics,
+                    is_explicit: Boolean(track.is_explicit),
+                }),
+            });
+            if (res.song) {
+                track.id = res.song.id;
+                if (!getSongById(res.song.id)) {
+                    state.songs.unshift(res.song);
+                }
+                if (state.activeOnlineTrack === track) {
+                    state.currentSongId = Number(res.song.id);
+                    state.activeOnlineTrack = null;
+                }
+                renderSidebarList();
+                return res.song;
+            }
+        } catch {}
+        return null;
+    }
+
+    async function fetchLyricsAsync(track) {
+        if (!track || track.lrc_lyrics) return;
+        try {
+            const params = new URLSearchParams({
+                title: track.title,
+                artist: track.artist_name,
+            });
+            if (track.id) params.set('song_id', String(track.id));
+            const res = await apiFetch(`/dysa/lyrics/fetch?${params.toString()}`);
+            if (res.lrc_lyrics) {
+                track.lrc_lyrics = res.lrc_lyrics;
+                const current = getSongById(state.currentSongId);
+                if (current && current.title === track.title && current.artist_name === track.artist_name) {
+                    current.lrc_lyrics = res.lrc_lyrics;
+                    renderLyricsForSong(current);
+                }
+            }
+        } catch {}
     }
 
     function safeCover(url) {
@@ -632,8 +709,7 @@
     // =========================================================================
     // PLAYBACK & CROSSFADE ENGINE
     // =========================================================================
-    function loadSong(songId, autoplay = true) {
-        const song = getSongById(songId);
+    function playTrackObject(song, autoplay = true) {
         if (!song) return;
 
         ensureAudioGraph();
@@ -661,7 +737,14 @@
             }
         }
 
-        state.currentSongId = Number(song.id);
+        if (song.id) {
+            state.currentSongId = Number(song.id);
+            state.activeOnlineTrack = null;
+        } else {
+            state.activeOnlineTrack = song;
+            state.currentSongId = song.external_id || song.file_url;
+        }
+
         const audioSrc = song.file_url || song.audio_url || '';
         if (audioSrc) {
             nextDeck.src = audioSrc;
@@ -680,11 +763,21 @@
         updateMediaSession(song);
         syncPipState();
 
+        if (!song.lrc_lyrics) {
+            fetchLyricsAsync(song);
+        }
+
         if (autoplay) {
             nextDeck.play().then(() => {
                 state.isPlaying = true;
                 updatePlayButtonUI();
-                recordPlay(song.id);
+                if (song.id) {
+                    recordPlay(song.id);
+                } else {
+                    ensureTrackPersisted(song).then((saved) => {
+                        if (saved) recordPlay(saved.id);
+                    });
+                }
             }).catch(() => {
                 state.isPlaying = false;
                 updatePlayButtonUI();
@@ -693,6 +786,12 @@
             state.isPlaying = false;
             updatePlayButtonUI();
         }
+    }
+
+    function loadSong(songId, autoplay = true) {
+        const song = getSongById(songId);
+        if (!song) return;
+        playTrackObject(song, autoplay);
     }
 
     function togglePlay() {
@@ -794,6 +893,11 @@
 
     async function toggleLike(songId = state.currentSongId) {
         if (!songId) return;
+        if (state.activeOnlineTrack && String(songId) === String(state.currentSongId) && !state.activeOnlineTrack.id) {
+            const saved = await ensureTrackPersisted(state.activeOnlineTrack);
+            if (!saved) return;
+            songId = saved.id;
+        }
         try {
             const res = await apiFetch(`/dysa/songs/${songId}/like`, { method: 'POST' });
             if (res.liked) {
@@ -1018,6 +1122,21 @@
                     <div class="media-card-sub">${esc(mix.sub)}</div>
                 </button>`;
             }).join('');
+        }
+
+        if (dom.homeTrendingGrid) {
+            dom.homeTrendingGrid.innerHTML = state.trendingTracks.length
+                ? state.trendingTracks.map((t) => `
+                    <button type="button" class="media-card" data-online-key="${esc(t._onlineKey)}">
+                        <div class="media-card-cover-wrap">
+                            <img src="${esc(safeCover(t.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
+                            <span class="media-card-play">${SVG.play}</span>
+                        </div>
+                        <div class="media-card-title">${esc(t.title)}</div>
+                        <div class="media-card-sub">${esc(t.artist_name)} · Audius</div>
+                    </button>
+                `).join('')
+                : '<div style="font-size:12px;color:var(--text-muted);">Memuat lagu trending...</div>';
         }
 
         if (dom.homeTracksGrid) {
@@ -1773,6 +1892,14 @@
 
         // Delegated song/artist/playlist clicks
         document.addEventListener('click', (e) => {
+            const onlineEl = e.target.closest('[data-online-key]');
+            if (onlineEl) {
+                const track = state.onlineTracks.get(onlineEl.dataset.onlineKey);
+                if (track) {
+                    playTrackObject(track, true);
+                }
+                return;
+            }
             const songEl = e.target.closest('[data-song-id]');
             if (songEl && !e.target.closest('[data-remove-from-pl]') && !e.target.closest('[data-queue-remove]')) {
                 loadSong(Number(songEl.dataset.songId), true);
@@ -1992,15 +2119,20 @@
                         dom.searchResultsSummary.textContent = `Menampilkan hasil untuk "${q}"`;
                     }
                     if (dom.searchSongsList) {
-                        dom.searchSongsList.innerHTML = (res.songs || []).map((s) => `
-                            <button type="button" class="track-item" data-song-id="${s.id}">
-                                <img class="track-item-cover" src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
-                                <div class="library-meta">
-                                    <div class="library-title">${esc(s.title)}</div>
-                                    <div class="library-sub">${esc(s.artist_name)}</div>
-                                </div>
-                            </button>
-                        `).join('');
+                        registerOnlineTracks(res.songs || []);
+                        dom.searchSongsList.innerHTML = (res.songs || []).map((s) => {
+                            const attr = s.id ? `data-song-id="${s.id}"` : `data-online-key="${esc(s._onlineKey)}"`;
+                            const badge = s.source ? ` · ${s.source === 'audius' ? 'Full Stream' : 'Preview'}` : '';
+                            return `
+                                <button type="button" class="track-item" ${attr}>
+                                    <img class="track-item-cover" src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
+                                    <div class="library-meta">
+                                        <div class="library-title">${esc(s.title)}</div>
+                                        <div class="library-sub">${esc(s.artist_name)}${badge}</div>
+                                    </div>
+                                </button>
+                            `;
+                        }).join('');
                     }
                     if (dom.searchArtistsList) {
                         dom.searchArtistsList.innerHTML = (res.artists || []).map((a) => `
@@ -2083,6 +2215,15 @@
         if (state.songs.length > 0) {
             loadSong(state.songs[0].id, false);
         }
+
+        apiFetch('/dysa/catalog/trending')
+            .then((res) => {
+                const tracks = Array.isArray(res.tracks) ? res.tracks : [];
+                registerOnlineTracks(tracks);
+                state.trendingTracks = tracks;
+                renderHomeView();
+            })
+            .catch(() => {});
     }
 
     init();
