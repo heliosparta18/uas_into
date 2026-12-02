@@ -1,0 +1,281 @@
+<?php
+
+namespace App\Http\Controllers\Dysa;
+
+use App\Http\Controllers\Controller;
+use App\Models\Artist;
+use App\Models\LikedSong;
+use App\Models\PlayHistory;
+use App\Models\Playlist;
+use App\Models\Song;
+use App\Models\User;
+use App\Services\AudioUploadService;
+use App\Services\MetadataFetcherService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\View\View;
+use Throwable;
+
+class PlayerController extends Controller
+{
+    public function index(Request $request, ?string $shareToken = null): View
+    {
+        $databaseConnected = false;
+
+        try {
+            DB::connection()->getPdo();
+            $databaseConnected = Schema::hasTable('songs');
+        } catch (Throwable) {
+            $databaseConnected = false;
+        }
+
+        if (! $databaseConnected) {
+            return view('welcome', [
+                'databaseConnected' => false,
+                'initialState' => [
+                    'songs' => [],
+                    'artists' => [],
+                    'playlists' => [],
+                    'likedSongIds' => [],
+                    'histories' => [],
+                    'stats' => ['total_minutes' => 0, 'total_plays' => 0, 'top_songs' => [], 'top_artists' => []],
+                    'shareToken' => $shareToken,
+                    'user' => ['id' => null, 'name' => 'DYSA Listener', 'bio' => '', 'avatar_url' => null, 'accent_theme' => '#22C55E', 'audio_settings' => []],
+                ],
+            ]);
+        }
+
+        $user = $this->resolveListener($request);
+
+        $songs = Song::query()->orderBy('id')->get()->map(fn (Song $s): array => $this->formatSong($s));
+        $artists = Artist::query()->orderBy('name')->get();
+        $playlists = Playlist::query()
+            ->with(['songs' => fn ($q) => $q->orderBy('playlist_song.position')])
+            ->orderByRaw('pinned_order IS NULL, pinned_order ASC, id DESC')
+            ->get()
+            ->map(fn (Playlist $p): array => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'description' => $p->description,
+                'cover_url' => $p->cover_url,
+                'share_token' => $p->share_token,
+                'pinned_order' => $p->pinned_order,
+                'song_ids' => $p->songs->pluck('id')->values()->all(),
+                'added_dates' => $p->songs->mapWithKeys(fn (Song $s): array => [
+                    $s->id => optional($s->pivot->added_at)->toDateString() ?? now()->toDateString(),
+                ])->all(),
+            ]);
+
+        $likedSongIds = LikedSong::query()
+            ->when($user, fn ($q) => $q->where('user_id', $user->id))
+            ->pluck('song_id')
+            ->values()
+            ->all();
+
+        $histories = PlayHistory::query()
+            ->with('song')
+            ->when($user, fn ($q) => $q->where('user_id', $user->id))
+            ->latest('played_at')
+            ->limit(25)
+            ->get()
+            ->map(fn (PlayHistory $h): array => [
+                'song_id' => $h->song_id,
+                'title' => $h->song?->title,
+                'artist_name' => $h->song?->artist_name,
+                'cover_url' => $h->song?->cover_url,
+                'played_at' => $h->played_at?->diffForHumans() ?? 'Baru saja',
+                'duration_listened' => $h->duration_listened,
+            ]);
+
+        $stats = $this->buildListeningStats($user);
+
+        return view('welcome', [
+            'databaseConnected' => $databaseConnected,
+            'initialState' => [
+                'songs' => $songs,
+                'artists' => $artists,
+                'playlists' => $playlists,
+                'likedSongIds' => $likedSongIds,
+                'histories' => $histories,
+                'stats' => $stats,
+                'shareToken' => $shareToken,
+                'user' => [
+                    'id' => $user?->id,
+                    'name' => $user?->name ?? 'DYSA Listener',
+                    'bio' => $user?->bio ?? 'Menikmati musik dengan antarmuka Liquid Glass.',
+                    'avatar_url' => $user?->avatar_url,
+                    'accent_theme' => $user?->accent_theme ?? '#22C55E',
+                    'audio_settings' => $user?->audio_settings ?? [
+                        'crossfade' => 3,
+                        'eq_preset' => 'Flat',
+                        'speed' => 1.0,
+                        'preserve_pitch' => true,
+                    ],
+                ],
+            ],
+        ]);
+    }
+
+    public function uploadSong(Request $request, AudioUploadService $uploader): JsonResponse
+    {
+        $data = $request->validate([
+            'audio' => ['required', 'file', 'mimes:mp3,flac,wav,ogg,m4a', 'max:30720'],
+            'title' => ['nullable', 'string', 'max:150'],
+            'artist_name' => ['nullable', 'string', 'max:150'],
+            'album_name' => ['nullable', 'string', 'max:150'],
+            'genre' => ['nullable', 'string', 'max:80'],
+            'duration' => ['nullable', 'integer', 'min:0', 'max:7200'],
+            'cover_url' => ['nullable', 'url', 'max:500'],
+            'lrc_lyrics' => ['nullable', 'string'],
+            'is_explicit' => ['nullable', 'boolean'],
+        ]);
+
+        $song = $uploader->store($request->file('audio'), $data);
+
+        return response()->json([
+            'message' => 'Lagu berhasil diunggah.',
+            'song' => $this->formatSong($song),
+        ], 201);
+    }
+
+    public function updateSong(Request $request, Song $song): JsonResponse
+    {
+        $data = $request->validate([
+            'title' => ['sometimes', 'required', 'string', 'max:150'],
+            'artist_name' => ['sometimes', 'required', 'string', 'max:150'],
+            'album_name' => ['nullable', 'string', 'max:150'],
+            'cover_url' => ['nullable', 'string', 'max:500'],
+            'lrc_lyrics' => ['nullable', 'string'],
+            'is_explicit' => ['sometimes', 'boolean'],
+        ]);
+
+        $song->update($data);
+
+        return response()->json([
+            'message' => 'Metadata lagu berhasil diperbarui.',
+            'song' => $this->formatSong($song->fresh()),
+        ]);
+    }
+
+    public function fetchMetadata(Song $song, MetadataFetcherService $fetcher): JsonResponse
+    {
+        $updated = $fetcher->enrichSong($song);
+
+        return response()->json([
+            'message' => 'Metadata berhasil disinkronkan.',
+            'song' => $this->formatSong($updated),
+        ]);
+    }
+
+    public function recordPlay(Request $request, Song $song): JsonResponse
+    {
+        $data = $request->validate([
+            'duration_listened' => ['nullable', 'integer', 'min:0', 'max:7200'],
+        ]);
+
+        $song->increment('play_count');
+        $user = $this->resolveListener($request);
+
+        PlayHistory::create([
+            'user_id' => $user?->id,
+            'song_id' => $song->id,
+            'played_at' => now(),
+            'duration_listened' => (int) ($data['duration_listened'] ?? $song->duration),
+        ]);
+
+        return response()->json([
+            'play_count' => $song->fresh()->play_count,
+            'stats' => $this->buildListeningStats($user),
+        ]);
+    }
+
+    public function toggleLike(Request $request, Song $song): JsonResponse
+    {
+        $user = $this->resolveListener($request);
+        $query = LikedSong::query()->where('song_id', $song->id);
+        if ($user) {
+            $query->where('user_id', $user->id);
+        }
+
+        $existing = $query->first();
+        if ($existing) {
+            $existing->delete();
+            $liked = false;
+        } else {
+            LikedSong::create([
+                'user_id' => $user?->id,
+                'song_id' => $song->id,
+                'created_at' => now(),
+            ]);
+            $liked = true;
+        }
+
+        return response()->json(['liked' => $liked, 'song_id' => $song->id]);
+    }
+
+    public function toggleFollowArtist(Artist $artist): JsonResponse
+    {
+        $artist->is_followed = ! $artist->is_followed;
+        $artist->save();
+
+        return response()->json(['is_followed' => $artist->is_followed, 'artist' => $artist]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatSong(Song $song): array
+    {
+        return [
+            'id' => $song->id,
+            'slug' => $song->slug,
+            'title' => $song->title,
+            'artist_name' => $song->artist_name,
+            'album_name' => $song->album_name ?? 'Single',
+            'genre' => $song->genre ?? 'Music',
+            'release_year' => $song->release_year,
+            'duration' => $song->duration,
+            'file_url' => asset($song->file_path),
+            'cover_url' => $song->cover_url,
+            'lrc_lyrics' => $song->lrc_lyrics,
+            'is_explicit' => $song->is_explicit,
+            'play_count' => $song->play_count,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildListeningStats(?User $user): array
+    {
+        $totalSeconds = (int) PlayHistory::query()
+            ->when($user, fn ($q) => $q->where('user_id', $user->id))
+            ->sum('duration_listened');
+
+        $totalPlays = (int) PlayHistory::query()
+            ->when($user, fn ($q) => $q->where('user_id', $user->id))
+            ->count();
+
+        $topSongs = Song::query()->orderByDesc('play_count')->limit(5)->get(['id', 'title', 'artist_name', 'play_count', 'cover_url']);
+        $topArtists = Song::query()
+            ->select('artist_name', DB::raw('SUM(play_count) as total_plays'))
+            ->groupBy('artist_name')
+            ->orderByDesc('total_plays')
+            ->limit(5)
+            ->get();
+
+        return [
+            'total_minutes' => (int) round($totalSeconds / 60),
+            'total_plays' => $totalPlays,
+            'top_songs' => $topSongs,
+            'top_artists' => $topArtists,
+        ];
+    }
+
+    private function resolveListener(Request $request): ?User
+    {
+        return $request->user() ?? User::query()->first();
+    }
+}

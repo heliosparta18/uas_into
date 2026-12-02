@@ -1,23 +1,31 @@
 <?php
 
-use Illuminate\Support\Facades\DB;
+use App\Http\Controllers\Dysa\PlayerController;
+use App\Http\Controllers\Dysa\PlaylistController;
+use App\Http\Controllers\Dysa\ProfileController;
+use App\Http\Controllers\Dysa\SearchController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    $databaseConnected = false;
+Route::get('/', [PlayerController::class, 'index'])->name('dysa.home');
+Route::get('/playlist/{shareToken}', [PlayerController::class, 'index'])->name('dysa.playlist.share');
 
-    try {
-        DB::connection()->getPdo();
-        $databaseConnected = true;
-    } catch (Throwable) {
-        $databaseConnected = false;
-    }
+Route::prefix('dysa')->group(function (): void {
+    Route::get('/search', [SearchController::class, 'index'])->name('dysa.search');
 
-    return view('welcome', [
-        'appName' => config('app.name', 'Task Management API'),
-        'environment' => app()->environment(),
-        'laravelVersion' => app()->version(),
-        'phpVersion' => PHP_VERSION,
-        'databaseConnected' => $databaseConnected,
-    ]);
+    Route::post('/songs/upload', [PlayerController::class, 'uploadSong'])->name('dysa.songs.upload');
+    Route::put('/songs/{song}', [PlayerController::class, 'updateSong'])->name('dysa.songs.update');
+    Route::post('/songs/{song}/fetch-metadata', [PlayerController::class, 'fetchMetadata'])->name('dysa.songs.fetch');
+    Route::post('/songs/{song}/play', [PlayerController::class, 'recordPlay'])->name('dysa.songs.play');
+    Route::post('/songs/{song}/like', [PlayerController::class, 'toggleLike'])->name('dysa.songs.like');
+
+    Route::post('/artists/{artist}/follow', [PlayerController::class, 'toggleFollowArtist'])->name('dysa.artists.follow');
+
+    Route::post('/playlists', [PlaylistController::class, 'store'])->name('dysa.playlists.store');
+    Route::put('/playlists/{playlist}', [PlaylistController::class, 'update'])->name('dysa.playlists.update');
+    Route::delete('/playlists/{playlist}', [PlaylistController::class, 'destroy'])->name('dysa.playlists.destroy');
+    Route::post('/playlists/{playlist}/songs', [PlaylistController::class, 'addSong'])->name('dysa.playlists.songs.add');
+    Route::delete('/playlists/{playlist}/songs/{song}', [PlaylistController::class, 'removeSong'])->name('dysa.playlists.songs.remove');
+    Route::put('/playlists/{playlist}/reorder', [PlaylistController::class, 'reorderSongs'])->name('dysa.playlists.songs.reorder');
+
+    Route::put('/profile', [ProfileController::class, 'update'])->name('dysa.profile.update');
 });
