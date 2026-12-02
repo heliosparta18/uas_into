@@ -337,10 +337,14 @@ Selain menyediakan endpoint RESTful API di bawah prefix `/api/*`, aplikasi ini j
 
 ![DYSA Profil & Statistik Mendengarkan](docs/screenshots/dysa-profile.jpg)
 
-**Alasan & Peningkatan Utama pada Versi Profesional:**
+**Penjelasan & Fitur Utama pada Versi Profesional:**
 
-- **Estetika _Monochrome Smoked Glass_:** Seluruh panel dirombak menjadi kaca monokrom gelap (`rgba(18, 20, 24, 0.58)` dengan `backdrop-filter: blur(20px)` dan border tipis `1px solid rgba(255, 255, 255, 0.12)`) di atas _wallpaper_ asli `hero-bg.jpg` agar teks tajam, bersih, dan nyaman dipandang.
-- **Full-Track Audio Streaming & HTTP 206 Byte-Range:** Mendukung pemutaran lagu penuh (bukan preview 30 detik) melalui `FullTrackResolverService` dan `StreamController` (`/stream/proxy/{song}`) dengan `Accept-Ranges: bytes` untuk _seeking_ instan.
-- **Web Audio DSP (_DYSA Sound Lab_) & Document PiP:** Dilengkapi 10-Band Equalizer, preset _Slowed + Reverb_, _Nightcore_, _8D Spatial Audio_, _Karaoke_, generator suara ambient prosedural (_Rain_, _Vinyl Crackle_, _Lo-Fi_), serta mini-player _Picture-in-Picture_.
-- **Lirik `.lrc` Presisi 60fps & Auto-Fetch Profil Artis:** Sinkronisasi lirik berbasis `requestAnimationFrame` dengan `Sync Offset`, modal **Ganti Sumber Lirik**, **Share Quote** PNG, serta pengambilan biografi dan foto HD artis otomatis dari Wikipedia & Deezer (`php artisan dysa:sync-artists`).
-- **Sistem Multi-User & Manajemen Playlist Lengkap:** Mendukung Register, Login, Akun Demo, Logout, isolasi data per pengguna, _drag-and-drop reorder_ urutan lagu, _share token_ playlist, tampilan detail album, dan _mobile bottom navigation drawer_.
+a) **Estetika _Monochrome Smoked Glass_ & Tata Letak Terstruktur:** Seluruh antarmuka dirombak dari tampilan awal menjadi kaca monokrom gelap (`rgba(18, 20, 24, 0.58)` dengan `backdrop-filter: blur(20px)` dan border tipis `1px solid rgba(255, 255, 255, 0.12)`) di atas *wallpaper* asli `hero-bg.jpg`. Pendekatan ini membuat teks, daftar lagu, dan kontrol pemutar jauh lebih tajam dan nyaman dibaca, sekaligus responsif di layar HP melalui *mobile bottom navigation* dan *slide-over drawer*.
+
+b) **Full-Track Audio Streaming & HTTP 206 Byte-Range:** Aplikasi tidak lagi terbatas pada klip preview 30 detik, melainkan mendukung pemutaran lagu penuh dari awal hingga akhir melalui `FullTrackResolverService` dan endpoint `/stream/proxy/{song}` di `StreamController` dengan header `Accept-Ranges: bytes` (`206 Partial Content`) sehingga pengguna dapat menggeser *progress bar* (*seeking*) dan melompat ke detik mana pun secara instan.
+
+c) **Web Audio DSP (_DYSA Sound Lab_) & Document Picture-in-Picture:** Tersedia panel pengolahan audio real-time berbasis Web Audio API yang mencakup 10-Band Equalizer, preset *Slowed + Reverb*, *Sped Up / Nightcore*, *8D Spatial Audio*, *Karaoke Mode*, serta *Ambient Mixer* prosedural (*Rain*, *Vinyl Crackle*, *Lo-Fi*). Pengguna juga dapat membuka mini-player mengambang *Picture-in-Picture* (`360×220`) lengkap dengan lirik live dan kontrol dua arah.
+
+d) **Lirik `.lrc` Presisi 60fps & Auto-Fetch Profil Artis:** Lirik lagu disinkronkan pada 60fps menggunakan `requestAnimationFrame` dengan fitur `Sync Offset` (`±0.1s` / `±0.5s`), pencocokan durasi LRCLIB, modal **Ganti Sumber Lirik**, dan **Share Quote** PNG. Di sisi informasi artis, `ArtistInfoService` dan perintah `php artisan dysa:sync-artists` otomatis mengambil biografi Wikipedia, foto HD Deezer, genre, asal, serta jumlah pendengar bulanan ke kartu **Tentang Artis** dan halaman detail artis.
+
+e) **Sistem Multi-User, Smart Mixes & Manajemen Playlist Lengkap:** Aplikasi kini mendukung autentikasi penuh (Register, Login, 1-klik Akun Demo, dan Logout) dengan isolasi data *Playlist*, *Liked Songs*, dan *Play History* per pengguna. Pengguna juga dapat membuat/menghapus playlist, menambah lagu dari menu klik-kanan, menyusun ulang urutan lagu via *drag-and-drop*, membagikan playlist dengan *share token*, membuka halaman detail album, serta memutar kurasi *Smart Mixes* di Beranda.
