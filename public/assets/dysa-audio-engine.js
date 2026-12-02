@@ -709,7 +709,7 @@
     // =========================================================================
     // PLAYBACK & CROSSFADE ENGINE
     // =========================================================================
-    function playTrackObject(song, autoplay = true) {
+    async function playTrackObject(song, autoplay = true) {
         if (!song) return;
 
         ensureAudioGraph();
@@ -742,19 +742,8 @@
             state.activeOnlineTrack = null;
         } else {
             state.activeOnlineTrack = song;
-            state.currentSongId = song.external_id || song.file_url;
+            state.currentSongId = song.external_id || song.title;
         }
-
-        const audioSrc = song.file_url || song.audio_url || '';
-        if (audioSrc) {
-            nextDeck.src = audioSrc;
-            nextDeck.load();
-        }
-        nextDeck.playbackRate = state.speed;
-        if ('preservesPitch' in nextDeck) {
-            nextDeck.preservesPitch = state.preservesPitch;
-        }
-        nextDeck.volume = state.muted ? 0 : state.volume;
 
         updateNowPlayingUI(song);
         renderLyricsForSong(song);
@@ -767,8 +756,30 @@
             fetchLyricsAsync(song);
         }
 
-        if (autoplay) {
+        let audioSrc = song.file_url || song.audio_url || '';
+        if (!audioSrc && autoplay) {
+            setBuffering(true);
+            const saved = await ensureTrackPersisted(song);
+            if (saved && saved.file_url) {
+                audioSrc = saved.file_url;
+                song = saved;
+            }
+        }
+
+        if (audioSrc) {
+            if (autoplay) setBuffering(true);
+            nextDeck.src = audioSrc;
+            nextDeck.load();
+        }
+        nextDeck.playbackRate = state.speed;
+        if ('preservesPitch' in nextDeck) {
+            nextDeck.preservesPitch = state.preservesPitch;
+        }
+        nextDeck.volume = state.muted ? 0 : state.volume;
+
+        if (autoplay && audioSrc) {
             nextDeck.play().then(() => {
+                setBuffering(false);
                 state.isPlaying = true;
                 updatePlayButtonUI();
                 if (song.id) {
@@ -779,10 +790,12 @@
                     });
                 }
             }).catch(() => {
+                setBuffering(false);
                 state.isPlaying = false;
                 updatePlayButtonUI();
             });
         } else {
+            setBuffering(false);
             state.isPlaying = false;
             updatePlayButtonUI();
         }
@@ -918,6 +931,12 @@
     // =========================================================================
     // UI RENDERERS
     // =========================================================================
+    function setBuffering(active) {
+        if (dom.playBtn) {
+            dom.playBtn.classList.toggle('is-buffering', Boolean(active));
+        }
+    }
+
     function updatePlayButtonUI() {
         if (dom.playBtn) {
             dom.playBtn.innerHTML = state.isPlaying ? SVG.pause : SVG.play;
@@ -1705,6 +1724,23 @@
 
     function wireDeckEvents(deckEl, deckName) {
         if (!deckEl) return;
+        deckEl.addEventListener('waiting', () => {
+            if (state.activeDeck === deckName) setBuffering(true);
+        });
+        deckEl.addEventListener('canplay', () => {
+            if (state.activeDeck === deckName) setBuffering(false);
+        });
+        deckEl.addEventListener('playing', () => {
+            if (state.activeDeck === deckName) setBuffering(false);
+        });
+        deckEl.addEventListener('error', () => {
+            if (state.activeDeck === deckName) setBuffering(false);
+        });
+        deckEl.addEventListener('loadedmetadata', () => {
+            if (state.activeDeck === deckName && dom.durationTime && Number.isFinite(deckEl.duration)) {
+                dom.durationTime.textContent = formatTime(deckEl.duration);
+            }
+        });
         deckEl.addEventListener('timeupdate', () => {
             if (state.activeDeck !== deckName) return;
             const cur = deckEl.currentTime || 0;
@@ -2122,7 +2158,7 @@
                         registerOnlineTracks(res.songs || []);
                         dom.searchSongsList.innerHTML = (res.songs || []).map((s) => {
                             const attr = s.id ? `data-song-id="${s.id}"` : `data-online-key="${esc(s._onlineKey)}"`;
-                            const badge = s.source ? ` · ${s.source === 'audius' ? 'Full Stream' : 'Preview'}` : '';
+                            const badge = s.source ? ` · ${s.source === 'audius' ? 'Audius Full' : 'Full Track'}` : '';
                             return `
                                 <button type="button" class="track-item" ${attr}>
                                     <img class="track-item-cover" src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">

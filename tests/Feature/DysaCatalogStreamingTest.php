@@ -98,7 +98,24 @@ test('on demand store endpoint persists online track and fetches lyrics', functi
 
     $response->assertCreated()
         ->assertJsonPath('song.title', 'Instant Hit')
-        ->assertJsonPath('song.file_url', 'https://discoveryprovider.audius.co/v1/tracks/abc/stream?app_name=DYSA');
+        ->assertJsonPath('song.file_url', url('/stream/song/1'));
 
     expect(Song::where('title', 'Instant Hit')->exists())->toBeTrue();
+});
+
+test('stream endpoint supports http 206 byte range requests on local songs', function (): void {
+    $song = Song::create([
+        'slug' => 'local-range-test',
+        'title' => 'Local Range Test',
+        'artist_name' => 'Test Artist',
+        'duration' => 200,
+        'file_path' => 'audio/please-dont-call.mp3',
+    ]);
+
+    $response = $this->withHeaders(['Range' => 'bytes=0-1023'])
+        ->get("/stream/song/{$song->id}");
+
+    $response->assertStatus(206)
+        ->assertHeader('Accept-Ranges', 'bytes')
+        ->assertHeader('Access-Control-Allow-Origin', '*');
 });

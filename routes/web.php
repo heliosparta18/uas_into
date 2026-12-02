@@ -4,10 +4,12 @@ use App\Http\Controllers\Dysa\PlayerController;
 use App\Http\Controllers\Dysa\PlaylistController;
 use App\Http\Controllers\Dysa\ProfileController;
 use App\Http\Controllers\Dysa\SearchController;
+use App\Http\Controllers\StreamController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PlayerController::class, 'index'])->name('dysa.home');
 Route::get('/playlist/{shareToken}', [PlayerController::class, 'index'])->name('dysa.playlist.share');
+Route::get('/stream/song/{song}', [StreamController::class, 'streamSong'])->name('dysa.stream.song');
 
 Route::prefix('dysa')->group(function (): void {
     Route::get('/search', [SearchController::class, 'index'])->name('dysa.search');

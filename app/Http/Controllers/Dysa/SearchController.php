@@ -41,9 +41,7 @@ class SearchController extends Controller
                 'genre' => $song->genre ?? 'Music',
                 'release_year' => $song->release_year,
                 'duration' => $song->duration,
-                'file_url' => str_starts_with((string) $song->file_path, 'http')
-                    ? $song->file_path
-                    : asset($song->file_path),
+                'file_url' => route('dysa.stream.song', $song),
                 'cover_url' => $song->cover_url,
                 'lrc_lyrics' => $song->lrc_lyrics,
                 'lyrics_offset' => (float) ($song->lyrics_offset ?? 0),

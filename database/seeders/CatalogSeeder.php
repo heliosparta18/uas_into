@@ -39,14 +39,19 @@ class CatalogSeeder extends Seeder
             }
         }
 
+        // Replace any previously seeded 30s iTunes preview URLs with full-track resolver markers
+        Song::query()
+            ->where('file_path', 'like', '%itunes.apple.com%')
+            ->get()
+            ->each(function (Song $song): void {
+                $song->file_path = "pending://{$song->slug}";
+                $song->save();
+            });
+
         $targetTotal = 30;
         foreach ($candidates as $track) {
             if (Song::query()->count() >= $targetTotal) {
                 break;
-            }
-
-            if (empty($track['file_url'])) {
-                continue;
             }
 
             $catalog->persistTrack($track);

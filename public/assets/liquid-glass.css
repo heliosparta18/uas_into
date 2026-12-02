@@ -1569,6 +1569,7 @@ html, body {
 }
 
 .play-circle-btn {
+  position: relative;
   width: 38px;
   height: 38px;
   border-radius: 50%;
@@ -1583,6 +1584,23 @@ html, body {
 
 .play-circle-btn:hover {
   transform: scale(1.06);
+}
+
+.play-circle-btn.is-buffering::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-top-color: var(--accent-white);
+  animation: dysa-spin 0.75s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes dysa-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .progress-row {

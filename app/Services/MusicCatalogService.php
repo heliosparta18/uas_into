@@ -186,7 +186,7 @@ class MusicCatalogService
         $baseSlug = Str::slug("{$artist}-{$title}");
 
         $existing = Song::query()
-            ->where('file_path', $fileUrl)
+            ->when($fileUrl !== '', fn ($q) => $q->where('file_path', $fileUrl))
             ->orWhere('slug', $baseSlug)
             ->first();
 
@@ -227,7 +227,7 @@ class MusicCatalogService
             'genre' => $data['genre'] ?? 'Music',
             'release_year' => (int) ($data['release_year'] ?? date('Y')),
             'duration' => max(15, (int) ($data['duration'] ?? 180)),
-            'file_path' => $fileUrl,
+            'file_path' => $fileUrl !== '' ? $fileUrl : "pending://{$slug}",
             'cover_url' => $coverUrl,
             'lrc_lyrics' => $lyrics,
             'lyrics_offset' => 0.0,
@@ -283,28 +283,29 @@ class MusicCatalogService
         $trackId = (string) ($item['trackId'] ?? '');
         $title = trim((string) ($item['trackName'] ?? ''));
         $artist = trim((string) ($item['artistName'] ?? ''));
-        $previewUrl = trim((string) ($item['previewUrl'] ?? ''));
 
-        if ($trackId === '' || $title === '' || $artist === '' || $previewUrl === '') {
+        if ($trackId === '' || $title === '' || $artist === '') {
             return null;
         }
 
         $artwork = (string) ($item['artworkUrl100'] ?? '');
         $cover = $artwork !== '' ? str_replace('100x100bb', '600x600bb', $artwork) : null;
         $releaseYear = isset($item['releaseDate']) ? (int) substr((string) $item['releaseDate'], 0, 4) : (int) date('Y');
+        $fullDuration = (int) round(((int) ($item['trackTimeMillis'] ?? 180000)) / 1000);
 
         return [
             'id' => null,
             'external_id' => "itunes:{$trackId}",
             'source' => 'itunes',
             'is_local' => false,
+            'needs_resolve' => true,
             'title' => $title,
             'artist_name' => $artist,
             'album_name' => $item['collectionName'] ?? 'Single',
             'genre' => $item['primaryGenreName'] ?? 'Pop',
             'release_year' => $releaseYear > 1900 ? $releaseYear : (int) date('Y'),
-            'duration' => max(20, (int) round(((int) ($item['trackTimeMillis'] ?? 30000)) / 1000)),
-            'file_url' => $previewUrl,
+            'duration' => max(60, $fullDuration),
+            'file_url' => null,
             'cover_url' => $cover,
             'lrc_lyrics' => null,
             'lyrics_offset' => 0.0,

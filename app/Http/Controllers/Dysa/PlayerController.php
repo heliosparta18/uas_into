@@ -241,7 +241,7 @@ class PlayerController extends Controller
             'genre' => ['nullable', 'string', 'max:120'],
             'release_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
             'duration' => ['nullable', 'integer', 'min:1'],
-            'file_url' => ['required', 'string', 'max:1000'],
+            'file_url' => ['nullable', 'string', 'max:1000'],
             'cover_url' => ['nullable', 'string', 'max:1000'],
             'lrc_lyrics' => ['nullable', 'string'],
             'is_explicit' => ['nullable', 'boolean'],
@@ -291,9 +291,7 @@ class PlayerController extends Controller
             'genre' => $song->genre ?? 'Music',
             'release_year' => $song->release_year,
             'duration' => $song->duration,
-            'file_url' => str_starts_with((string) $song->file_path, 'http')
-                ? $song->file_path
-                : asset($song->file_path),
+            'file_url' => route('dysa.stream.song', $song),
             'cover_url' => $song->cover_url,
             'lrc_lyrics' => $song->lrc_lyrics,
             'lyrics_offset' => (float) ($song->lyrics_offset ?? 0),
