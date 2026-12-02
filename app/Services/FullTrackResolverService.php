@@ -25,17 +25,11 @@ class FullTrackResolverService
             return $local;
         }
 
-        // Layer 2: yt-dlp full-track stream + background local caching
+        // Layer 2: yt-dlp direct full-track download to local cache (served via HTTP 206 Byte-Range)
         if ($this->isYtDlpAvailable()) {
-            $ytUrl = $this->resolveViaYtDlp($song);
-            if ($ytUrl !== null) {
-                $this->cacheInBackground($song);
-
-                return [
-                    'type' => 'remote',
-                    'url' => $ytUrl,
-                    'source' => 'yt-dlp',
-                ];
+            $cachedLocal = $this->downloadViaYtDlp($song);
+            if ($cachedLocal !== null) {
+                return $cachedLocal;
             }
         } else {
             Cache::remember('dysa:ytdlp:missing_logged', now()->addHour(), function (): bool {
@@ -95,7 +89,7 @@ class FullTrackResolverService
             }
         }
 
-        foreach (['m4a', 'mp3', 'webm', 'ogg'] as $ext) {
+        foreach (['webm', 'm4a', 'mp3', 'ogg'] as $ext) {
             $relative = "songs/{$song->slug}.{$ext}";
             if (Storage::disk('public')->exists($relative)) {
                 $fullPath = Storage::disk('public')->path($relative);
@@ -145,27 +139,29 @@ class FullTrackResolverService
         return $this->getYtDlpBinary() !== null;
     }
 
-    private function resolveViaYtDlp(Song $song): ?string
+    /**
+     * @return array{type: 'local', path: string, mime: string, source: string}|null
+     */
+    private function downloadViaYtDlp(Song $song): ?array
     {
-        $cacheKey = "dysa:ytdlp:url:{$song->id}";
-        $cached = Cache::get($cacheKey);
-        if (is_string($cached) && $cached !== '') {
-            return $cached;
-        }
-
         $bin = $this->getYtDlpBinary();
         if ($bin === null) {
             return null;
         }
 
         try {
+            Storage::disk('public')->makeDirectory('songs');
+            $outputTemplate = Storage::disk('public')->path("songs/{$song->slug}.%(ext)s");
             $query = trim("{$song->artist_name} - {$song->title} official audio");
-            $result = Process::timeout(20)->run([
+
+            $result = Process::timeout(35)->run([
                 $bin,
                 '-f',
-                'bestaudio[ext=m4a]/bestaudio',
+                'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio',
                 '--no-playlist',
-                '--get-url',
+                '--no-part',
+                '-o',
+                $outputTemplate,
                 "ytsearch1:{$query}",
             ]);
 
@@ -173,48 +169,9 @@ class FullTrackResolverService
                 return null;
             }
 
-            $url = trim(strtok($result->output(), "\r\n") ?: '');
-            if (str_starts_with($url, 'http')) {
-                Cache::put($cacheKey, $url, now()->addMinutes(20));
-
-                return $url;
-            }
-
-            return null;
+            return $this->findLocalFile($song);
         } catch (Throwable) {
             return null;
-        }
-    }
-
-    private function cacheInBackground(Song $song): void
-    {
-        $lockKey = "dysa:ytdlp:caching:{$song->slug}";
-        if (Cache::has($lockKey)) {
-            return;
-        }
-        Cache::put($lockKey, true, now()->addMinutes(5));
-
-        $bin = $this->getYtDlpBinary();
-        if ($bin === null) {
-            return;
-        }
-
-        try {
-            Storage::disk('public')->makeDirectory('songs');
-            $targetPath = Storage::disk('public')->path("songs/{$song->slug}.m4a");
-            $query = trim("{$song->artist_name} - {$song->title} official audio");
-
-            Process::start([
-                $bin,
-                '-f',
-                'bestaudio[ext=m4a]/bestaudio',
-                '--no-playlist',
-                '-o',
-                $targetPath,
-                "ytsearch1:{$query}",
-            ]);
-        } catch (Throwable) {
-            // Non-fatal: direct proxy stream still plays.
         }
     }
 
