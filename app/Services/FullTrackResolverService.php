@@ -118,29 +118,54 @@ class FullTrackResolverService
             $outputTemplate = Storage::disk('public')->path("songs/{$song->slug}.%(ext)s");
             $query = trim("{$song->artist_name} - {$song->title} official audio lyrics");
 
-            $result = Process::timeout(120)
-                ->env([
-                    'TEMP' => $tmpDir,
-                    'TMP' => $tmpDir,
-                    'TMPDIR' => $tmpDir,
-                    'SYSTEMROOT' => getenv('SYSTEMROOT') ?: 'C:\\Windows',
-                    'PATH' => getenv('PATH') ?: 'C:\\Windows\\System32;C:\\Windows',
-                    'USERPROFILE' => getenv('USERPROFILE') ?: $tmpDir,
-                ])
-                ->run([
-                    $bin,
-                    '--no-playlist',
-                    '--no-part',
-                    '--no-check-certificates',
-                    '--geo-bypass',
-                    '-f',
-                    'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio',
-                    '-o',
-                    $outputTemplate,
-                    "ytsearch1:{$query}",
-                ]);
+            $baseArgs = [
+                $bin,
+                '--no-playlist',
+                '--no-part',
+                '--no-check-certificates',
+                '--geo-bypass',
+                '-f',
+                'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio',
+                '-o',
+                $outputTemplate,
+            ];
 
-            if (! $result->successful()) {
+            $env = [
+                'TEMP' => $tmpDir,
+                'TMP' => $tmpDir,
+                'TMPDIR' => $tmpDir,
+                'SYSTEMROOT' => getenv('SYSTEMROOT') ?: 'C:\\Windows',
+                'PATH' => getenv('PATH') ?: 'C:\\Windows\\System32;C:\\Windows',
+                'USERPROFILE' => getenv('USERPROFILE') ?: $tmpDir,
+            ];
+
+            $result = null;
+            if ($song->duration > 45) {
+                $minDur = max(30, $song->duration - 25);
+                $maxDur = $song->duration + 25;
+                $result = Process::timeout(120)
+                    ->env($env)
+                    ->run([
+                        ...$baseArgs,
+                        '--max-downloads',
+                        '1',
+                        '--match-filter',
+                        "duration >= {$minDur} & duration <= {$maxDur}",
+                        "ytsearch5:{$query}",
+                    ]);
+            }
+
+            if ($result === null || $this->findLocalFile($song) === null) {
+                $result = Process::timeout(120)
+                    ->env($env)
+                    ->run([
+                        ...$baseArgs,
+                        "ytsearch1:{$query}",
+                    ]);
+            }
+
+            $cached = $this->findLocalFile($song);
+            if ($cached === null) {
                 $err = trim($result->errorOutput() ?: $result->output());
                 Log::error('DYSA yt-dlp gagal mengunduh full-track.', [
                     'song' => $song->title,
@@ -152,19 +177,6 @@ class FullTrackResolverService
                 return [
                     'type' => 'error',
                     'message' => 'yt-dlp gagal: '.Str::limit($err !== '' ? $err : 'cek laravel.log', 110),
-                ];
-            }
-
-            $cached = $this->findLocalFile($song);
-            if ($cached === null) {
-                Log::error('DYSA yt-dlp selesai tetapi file < 1MB atau tidak ditemukan.', [
-                    'song' => $song->title,
-                    'output' => $result->output(),
-                ]);
-
-                return [
-                    'type' => 'error',
-                    'message' => 'File hasil unduhan tidak valid (< 1MB).',
                 ];
             }
 
