@@ -22,6 +22,7 @@ class Song extends Model
         'file_path',
         'cover_url',
         'lrc_lyrics',
+        'lyrics_offset',
         'is_explicit',
         'play_count',
         'bpm',
@@ -35,6 +36,7 @@ class Song extends Model
         return [
             'release_year' => 'integer',
             'duration' => 'integer',
+            'lyrics_offset' => 'float',
             'is_explicit' => 'boolean',
             'play_count' => 'integer',
             'bpm' => 'integer',

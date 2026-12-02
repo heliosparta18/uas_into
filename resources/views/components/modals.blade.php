@@ -34,36 +34,109 @@
     </div>
 </div>
 
-<!-- 10-Band Equalizer & Audio Settings Modal -->
+<!-- DYSA Sound Lab: Vibe, 10-Band EQ, & Ambient Mixer Modal -->
 <div class="glass-modal-backdrop" id="eq-modal-backdrop" role="dialog" aria-modal="true">
     <div class="glass-panel glass-modal">
         <div class="modal-header">
-            <h2 class="modal-title">10-Band Equalizer &amp; Audio Engine</h2>
+            <h2 class="modal-title">DYSA Sound Lab &amp; Audio Engine</h2>
             <button type="button" class="mini-btn modal-close-trigger">Tutup</button>
         </div>
         <div class="modal-body">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-                <label for="eq-preset-select">Preset EQ:</label>
-                <select id="eq-preset-select" class="sort-select">
-                    <option>Flat</option><option>Bass Boost</option><option>Vocal Booster</option>
-                    <option>Pop</option><option>Rock</option><option>Electronic</option>
-                    <option>R&amp;B</option><option>Acoustic</option><option>Late Night</option>
-                </select>
+            <div class="soundlab-tabs" role="tablist">
+                <button type="button" class="soundlab-tab is-active" data-soundlab-tab="vibe">Vibe &amp; Speed</button>
+                <button type="button" class="soundlab-tab" data-soundlab-tab="eq">10-Band EQ</button>
+                <button type="button" class="soundlab-tab" data-soundlab-tab="ambient">Ambient &amp; Karaoke</button>
             </div>
-            <div class="eq-grid" id="eq-bands-grid"></div>
-            <div style="display:grid;gap:8px;border-top:1px solid rgba(255,255,255,.16);padding-top:10px;">
-                <div style="display:flex;justify-content:space-between;"><span>Crossfade (0-12 dtk)</span><span id="crossfade-val">3 dtk</span></div>
-                <input type="range" id="crossfade-range" class="glass-range" min="0" max="12" step="1" value="3">
-                <div style="display:flex;justify-content:space-between;"><span>Playback Speed</span><span id="speed-val">1.00x</span></div>
-                <input type="range" id="speed-range" class="glass-range" min="0.5" max="1.5" step="0.05" value="1">
-                <div style="display:flex;justify-content:space-between;align-items:center;">
-                    <span>Sleep Timer</span>
-                    <select id="sleep-select" class="sort-select">
-                        <option value="off">Mati</option><option value="15">15 menit</option><option value="30">30 menit</option>
-                        <option value="45">45 menit</option><option value="60">1 jam</option><option value="end">Akhir lagu ini</option>
-                    </select>
+
+            <!-- Tab 1: Vibe & Speed -->
+            <div class="soundlab-pane is-active" data-soundlab-pane="vibe">
+                <div class="vibe-grid" id="vibe-presets-grid">
+                    <button type="button" class="vibe-card is-active" data-vibe="normal">
+                        <div class="vibe-card-title">Normal</div>
+                        <div class="vibe-card-sub">1.00x · Studio Flat</div>
+                    </button>
+                    <button type="button" class="vibe-card" data-vibe="slowed">
+                        <div class="vibe-card-title">Slowed + Reverb</div>
+                        <div class="vibe-card-sub">0.85x · Deep Pitch &amp; Hall</div>
+                    </button>
+                    <button type="button" class="vibe-card" data-vibe="nightcore">
+                        <div class="vibe-card-title">Sped Up / Nightcore</div>
+                        <div class="vibe-card-sub">1.22x · High Energy</div>
+                    </button>
+                    <button type="button" class="vibe-card" data-vibe="8d">
+                        <div class="vibe-card-title">8D Spatial Audio</div>
+                        <div class="vibe-card-sub">Auto-Panning 360°</div>
+                    </button>
+                    <button type="button" class="vibe-card" data-vibe="karaoke">
+                        <div class="vibe-card-title">Karaoke Mode</div>
+                        <div class="vibe-card-sub">Vocal Cut Attenuation</div>
+                    </button>
+                </div>
+
+                <div style="display:grid;gap:8px;border-top:1px solid rgba(255,255,255,.12);padding-top:10px;">
+                    <div style="display:flex;justify-content:space-between;"><span>Reverb Mix (Dry/Wet)</span><span id="reverb-wet-val">0%</span></div>
+                    <input type="range" id="reverb-wet-range" class="glass-range" min="0" max="0.85" step="0.05" value="0">
+                    <div style="display:flex;justify-content:space-between;"><span>Room Size</span><span id="reverb-room-val">2.4s</span></div>
+                    <input type="range" id="reverb-room-range" class="glass-range" min="0.8" max="4.5" step="0.2" value="2.4">
+                    <div style="display:flex;justify-content:space-between;"><span>Crossfade (0-12 dtk)</span><span id="crossfade-val">3 dtk</span></div>
+                    <input type="range" id="crossfade-range" class="glass-range" min="0" max="12" step="1" value="3">
+                    <div style="display:flex;justify-content:space-between;"><span>Playback Speed</span><span id="speed-val">1.00x</span></div>
+                    <input type="range" id="speed-range" class="glass-range" min="0.5" max="1.5" step="0.05" value="1">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span>Sleep Timer</span>
+                        <select id="sleep-select" class="sort-select">
+                            <option value="off">Mati</option><option value="15">15 menit</option><option value="30">30 menit</option>
+                            <option value="45">45 menit</option><option value="60">1 jam</option><option value="end">Akhir lagu ini</option>
+                        </select>
+                    </div>
                 </div>
             </div>
+
+            <!-- Tab 2: 10-Band EQ -->
+            <div class="soundlab-pane" data-soundlab-pane="eq">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                    <label for="eq-preset-select">Preset EQ:</label>
+                    <select id="eq-preset-select" class="sort-select">
+                        <option>Flat</option><option>Bass Boost</option><option>Vocal Booster</option>
+                        <option>Pop</option><option>Rock</option><option>Electronic</option>
+                        <option>R&amp;B</option><option>Acoustic</option><option>Late Night</option>
+                    </select>
+                </div>
+                <div class="eq-grid" id="eq-bands-grid"></div>
+            </div>
+
+            <!-- Tab 3: Ambient & Karaoke -->
+            <div class="soundlab-pane" data-soundlab-pane="ambient">
+                <div style="display:grid;gap:10px;">
+                    <div style="display:flex;justify-content:space-between;"><span>Hujan Deras (Rain Ambience)</span><span id="ambient-rain-val">0%</span></div>
+                    <input type="range" id="ambient-rain-range" class="glass-range" min="0" max="0.5" step="0.02" value="0">
+                    <div style="display:flex;justify-content:space-between;"><span>Vinyl Crackle (Piringan Hitam)</span><span id="ambient-vinyl-val">0%</span></div>
+                    <input type="range" id="ambient-vinyl-range" class="glass-range" min="0" max="0.4" step="0.02" value="0">
+                    <div style="display:flex;justify-content:space-between;"><span>Lo-Fi Warm Hum</span><span id="ambient-lofi-val">0%</span></div>
+                    <input type="range" id="ambient-lofi-range" class="glass-range" min="0" max="0.35" step="0.02" value="0">
+                </div>
+                <p style="font-size:11.5px;color:var(--text-muted);line-height:1.45;">
+                    Ambient layer disintesis langsung secara prosedural via Web Audio API tanpa membutuhkan file audio tambahan.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Share Lyrics Quote Card Modal -->
+<div class="glass-modal-backdrop" id="quote-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="glass-panel glass-modal">
+        <div class="modal-header">
+            <h2 class="modal-title">Bagikan Kutipan Lirik</h2>
+            <button type="button" class="mini-btn modal-close-trigger">Tutup</button>
+        </div>
+        <div class="modal-body">
+            <canvas id="quote-canvas" width="800" height="450" class="quote-canvas-preview"></canvas>
+            <div class="form-field">
+                <label class="form-label" for="quote-line-select">Pilih Baris Lirik:</label>
+                <select id="quote-line-select" class="sort-select"></select>
+            </div>
+            <button type="button" class="btn-primary-mono" id="quote-download-btn" style="justify-content:center;">Unduh Kartu PNG</button>
         </div>
     </div>
 </div>

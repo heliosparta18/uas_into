@@ -44,7 +44,10 @@
         <button type="button" class="icon-btn" id="eq-open-btn" aria-label="Equalizer" title="Equalizer &amp; Audio (E)">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>
         </button>
-        <button type="button" class="mini-btn" id="queue-open-btn" title="Antrian (Q)">Antrian (0)</button>
+        <button type="button" class="icon-btn" id="queue-open-btn" aria-label="Antrian" title="Antrian (Q)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+            <span class="queue-badge" id="queue-count-badge">0</span>
+        </button>
         <button type="button" class="icon-btn" id="right-toggle-btn" aria-label="Panel Kanan" title="Toggle Panel Kanan">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
         </button>

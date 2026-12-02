@@ -148,6 +148,7 @@ class PlayerController extends Controller
             'album_name' => ['nullable', 'string', 'max:150'],
             'cover_url' => ['nullable', 'string', 'max:500'],
             'lrc_lyrics' => ['nullable', 'string'],
+            'lyrics_offset' => ['sometimes', 'numeric', 'min:-15', 'max:15'],
             'is_explicit' => ['sometimes', 'boolean'],
         ]);
 
@@ -240,6 +241,7 @@ class PlayerController extends Controller
             'file_url' => asset($song->file_path),
             'cover_url' => $song->cover_url,
             'lrc_lyrics' => $song->lrc_lyrics,
+            'lyrics_offset' => (float) ($song->lyrics_offset ?? 0),
             'is_explicit' => $song->is_explicit,
             'play_count' => $song->play_count,
         ];
