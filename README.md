@@ -1,106 +1,319 @@
-# DYSA — Dynamic Yield Streaming Audio (Laravel 13)
+# Task Management REST API (Laravel 13 + Sanctum + Pest)
 
-> **Catatan & Permohonan Maaf untuk Pak Ripaldi**
->
-> Mohon maaf sebesar-besarnya kepada **Pak Ripaldi** apabila versi awal yang sempat dilihat/dinilai sebelumnya masih berupa web eksperimen sederhana (*"web gabut"*). Apabila penilaian sudah dilakukan, saya memohon maaf atas keterlambatannya; namun sebagai bentuk tanggung jawab dan pengembangan lanjutan, berikut adalah **versi upgrade lengkap dari aplikasi DYSA (Dynamic Yield Streaming Audio)** yang sudah jauh lebih matang dari sisi arsitektur backend Laravel 13, audio streaming full-track, Web Audio DSP, autentikasi multi-user, dan antarmuka *Monochrome Smoked Glass*.
+RESTful API untuk manajemen tugas (_Task Management_) yang dibangun dengan **Laravel 13**, **Laravel Sanctum**, **Laravel Policy**, **Form Request Validation**, **Eloquent API Resource**, dan **Pest PHP**.
+
+> Dokumen ringkas praktikum juga tersedia di [report.md](report.md).
 
 ---
 
 ## Daftar Isi
 
-1. [Gambaran Umum & Estetika UI](#1-gambaran-umum--estetika-ui)
-2. [Fitur Utama Aplikasi](#2-fitur-utama-aplikasi)
-3. [Arsitektur Modular Laravel 13](#3-arsitektur-modular-laravel-13)
-4. [Perintah Artisan Khusus DYSA](#4-perintah-artisan-khusus-dysa)
-5. [Cara Instalasi & Menjalankan Lokal](#5-cara-instalasi--menjalankan-lokal)
-6. [Pengujian Otomatis (Pest PHP & Laravel Pint)](#6-pengujian-otomatis-pest-php--laravel-pint)
+1. [Gambaran Umum & Arsitektur](#1-gambaran-umum--arsitektur)
+2. [Perbedaan dengan Repository Lama](#2-perbedaan-dengan-repository-lama)
+3. [Skema Database & Relasi](#3-skema-database--relasi)
+4. [Penjelasan Mendalam 6 Komponen Wajib](#4-penjelasan-mendalam-6-komponen-wajib)
+5. [Dokumentasi Endpoint API & Contoh Request/Response](#5-dokumentasi-endpoint-api--contoh-requestresponse)
+6. [Struktur Pengujian (Integration & Unit Testing)](#6-struktur-pengujian-integration--unit-testing)
+7. [Cara Instalasi & Menjalankan Secara Lokal](#7-cara-instalasi--menjalankan-secara-lokal)
+8. [Bukti Tampilan UI Web](#8-bukti-tampilan-ui-web)
 
 ---
 
-## 1. Gambaran Umum & Estetika UI
+## 1. Gambaran Umum & Arsitektur
 
-**DYSA (Dynamic Yield Streaming Audio)** adalah aplikasi pemutar musik web bergaya Spotify Web & Apple Music yang dibangun di atas **Laravel 13**, **SQLite**, **Vanilla Web Audio API**, dan **Document Picture-in-Picture API**.
+Setiap request yang masuk ke API diproses melalui lapisan tanggung jawab yang terpisah (_separation of concerns_) agar kode mudah dipahami, diuji, dan dikembangkan:
 
-- **Monochrome Smoked Glass:** Seluruh panel kaca menggunakan permukaan arang transparan (`rgba(18, 20, 24, 0.58)`), `backdrop-filter: blur(20px) saturate(110%)`, dan border solid monokrom (`1px solid rgba(255, 255, 255, 0.12)`) tanpa gradasi warna berlebihan di atas wallpaper utama.
-- **Responsif Desktop & Mobile (`<= 780px`):** Pada layar kecil, navigasi berubah menjadi *Mobile Bottom Navigation Bar* dengan *slide-over drawer* untuk Koleksi/Playlist dan *Sound Lab*.
+```mermaid
+flowchart LR
+    Client["Client / HTTP Request"] --> Route["routes/api.php"]
+    Route --> Auth["Middleware auth:sanctum"]
+    Auth -->|401 Unauthenticated| Error401["JSON 401"]
+    Auth --> FormReq["Form Request Validation"]
+    FormReq -->|422 Invalid Input| Error422["JSON 422"]
+    FormReq --> Policy["Gate::authorize (TaskPolicy)"]
+    Policy -->|403 Forbidden| Error403["JSON 403"]
+    Policy --> Controller["TaskController / AuthController"]
+    Controller --> Model["Eloquent Model & Enum"]
+    Model --> Resource["TaskResource (JSON)"]
+```
 
----
+**Penjelasan alur:**
 
-## 2. Fitur Utama Aplikasi
-
-### A. Full-Track Audio Streaming & HTTP 206 Byte-Range Proxy
-- **Multi-Layer Resolver (`FullTrackResolverService`):** Memeriksa cache lokal di `storage/app/public/songs/` serta `public/audio/`, dan mengunduh audio berdurasi penuh melalui `bin/yt-dlp.exe` dengan filter durasi album resmi (`±25 detik`) untuk menghindari intro *music video* yang panjang.
-- **HTTP Byte-Range Streaming (`StreamController`):** Endpoint `/stream/proxy/{song}` mendukung `Accept-Ranges: bytes` (`206 Partial Content`) dan header CORS agar *progress bar scrubbing*, *click-to-seek* lirik, dan *Web Audio API* berjalan mulus.
-
-### B. Web Audio DSP ("DYSA Sound Lab") & Picture-in-Picture
-- **Vibe & Speed Presets:** `Normal (1.00x)`, `Slowed + Reverb (0.85x + ConvolverNode)`, `Sped Up / Nightcore (1.22x)`, `8D Spatial Audio (StereoPannerNode LFO)`, dan `Karaoke Mode`.
-- **10-Band Equalizer & Ambient Mixer:** EQ 10-band (`32Hz`–`16kHz`) dengan preset (*Flat, Bass Boost, Vocal Booster, Pop, Rock, Electronic, R&B, Acoustic, Late Night*), serta generator suara ambient prosedural (*Rain*, *Vinyl Crackle*, *Lo-Fi Warm Hum*), *Crossfade* (0–12 detik), dan *Sleep Timer*.
-- **Document Picture-in-Picture (`360×220`):** Mini-player mengambang bergaya *Monochrome Smoked Glass* dengan lirik sinkronisasi live, seekbar, status Like, dan kontrol dua arah.
-
-### C. Lirik `.lrc` Presisi 60fps & Kartu Kutipan
-- **Smart Duration-Matched LRCLIB Fetcher (`MetadataFetcherService`):** Memilih kandidat lirik `.lrc` yang durasinya paling mendekati durasi lagu asli dan menghitung `lyrics_offset` awal secara otomatis, dengan fallback multi-source (*LRCLIB Search*, *GDStudio*, *Lyrics.ovh*).
-- **Sinkronisasi 60fps (`requestAnimationFrame`):** Lirik bergerak halus mengikuti `currentTime + lyrics_offset` (termasuk saat tempo diubah oleh *Slowed + Reverb* atau *Nightcore*).
-- **Kontrol Interaktif:** Tombol `Sync Offset` (`±0.1s` klik, `±0.5s` tahan), modal **Ganti Sumber Lirik**, *click-to-seek* ke baris lirik, serta **Share Quote** yang mengekspor kartu kutipan lirik ke PNG via `<canvas>`.
-
-### D. Auto-Fetch Profil Artis & Katalog Populer
-- **Profil Artis Otomatis (`ArtistInfoService`):** Mengambil biografi dari Wikipedia (`id.wikipedia.org` / `en.wikipedia.org`), foto HD dan jumlah pendengar dari Deezer API, serta genre dari iTunes API, lalu men-cache foto ke `storage/app/public/artists/`.
-- **Katalog Siap Putar (`CatalogSeeder`):** Mengisi katalog lagu populer Indonesia & Internasional dengan filter anti-karaoke/cover, Smart Mixes (*On Repeat*, *Baru Ditambahkan*, *DYSA Chill Mix*, *Liked Songs Radio*), dan *4-Grid Mosaic Cover* untuk playlist.
-
-### E. Autentikasi Multi-User & Manajemen Playlist
-- **Auth Modal (`AuthController`):** Mendukung **Register**, **Login**, **Logout**, serta 1-klik **"Masuk sebagai Akun Demo"** dengan isolasi data `Playlist`, `LikedSong`, dan `PlayHistory` per pengguna.
-- **Playlist & Album:** Buat/hapus playlist, tambah lagu dari menu klik-kanan (*Tambah ke Playlist*), hapus lagu dari playlist, *drag-and-drop reorder* urutan lagu, bagikan playlist via `/playlist/{shareToken}`, Follow/Unfollow artis, dan halaman Detail Album.
+1. **Routing ([routes/api.php](routes/api.php))**: Memisahkan endpoint publik (`/api/auth/register`, `/api/auth/login`) dan endpoint terproteksi (`auth:sanctum`).
+2. **Authentication**: Memverifikasi Bearer token Sanctum pada header `Authorization`.
+3. **Validation (Form Request)**: Memastikan format, tipe data, batas panjang, nilai Enum, dan aturan tanggal valid sebelum menyentuh controller atau database.
+4. **Authorization (`TaskPolicy`)**: Memeriksa dua hal sekaligus—apakah token memiliki _ability_ yang sesuai, dan apakah user berhak mengakses data tersebut (pemilik data atau `admin`).
+5. **Controller & Domain Logic**: Menjalankan operasi CRUD, memfilter data sesuai peran user, serta menjaga konsistensi status (`completed_at` dan transisi status).
+6. **API Resource (`TaskResource`)**: Menyeragamkan format output JSON agar tidak mengekspos kolom internal database secara mentah.
 
 ---
 
-## 3. Arsitektur Modular Laravel 13
+## 2. Perbedaan dengan Repository Lama
 
-| Direktori / File                                      | Peran                                                                   |
-| ----------------------------------------------------- | ----------------------------------------------------------------------- |
-| `app/Services/FullTrackResolverService.php`           | Resolver audio penuh (cache lokal + `bin/yt-dlp.exe` filter durasi)     |
-| `app/Services/MusicCatalogService.php`                | Katalog trending, pencarian iTunes + filter anti-karaoke, simpan instan |
-| `app/Services/MetadataFetcherService.php`             | Fetcher cover HD lokal & pencocokan durasi lirik `.lrc` (LRCLIB)        |
-| `app/Services/ArtistInfoService.php`                  | Auto-fetch biografi Wikipedia, foto HD Deezer, & cache lokal            |
-| `app/Http/Controllers/StreamController.php`           | Endpoint streaming HTTP `206 Partial Content` (`/stream/proxy/{song}`)  |
-| `app/Http/Controllers/Dysa/PlayerController.php`      | Boot state SPA, metadata lagu, lirik, info artis, like, & play history  |
-| `app/Http/Controllers/Dysa/PlaylistController.php`    | CRUD playlist, tambah/hapus lagu, reorder posisi, & otorisasi pemilik   |
-| `app/Http/Controllers/Dysa/SearchController.php`      | Live search gabungan database lokal + katalog online                    |
-| `app/Http/Controllers/Dysa/AuthController.php`        | Login, Register, Demo Login, & Logout berbasis session                  |
-| `resources/css/liquid-glass.css` & `public/assets/`   | Stylesheet *Monochrome Smoked Glass* & responsive mobile drawers        |
-| `resources/js/dysa-audio-engine.js` & `public/assets/`| Dual-deck Web Audio DSP engine, 60fps lyric sync, PiP, & SPA state      |
-| `resources/views/components/` & `partials/views/`     | Komponen Blade modular (navbar, sidebars, player bar, modals, views)    |
+Proyek ini dirancang ulang dari nol pada domain dan arsitektur yang berbeda dari repository lama (_Blog API_):
 
-> Modul REST API praktikum sebelumnya (Task Management API `/api/tasks` & `/api/auth` beserta [report.md](report.md)) tetap dipertahankan di dalam proyek ini.
+| Aspek                   | Repository Lama (`Blog` API)                                                                            | Repository Baru (`Task Management` API)                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Domain Data**         | `Blog` (`title`, `content`)                                                                             | `Task` (`title`, `description`, `status`, `priority`, `due_date`, `completed_at`) dengan PHP Enum `TaskStatus` & `TaskPriority`                                               |
+| **Autentikasi**         | `AuthController` memakai parameter `mode` dengan `match` tanpa default (berisiko `UnhandledMatchError`) | Prefix `/api/auth` dengan validasi array `abilities`, `register` langsung mengembalikan token, `me`, `logout`, dan `logout-all`                                               |
+| **Otorisasi**           | Trait kustom `EnsureOwnerTrait` + helper statis `BlogOwnership`                                         | **Laravel Policy** ([TaskPolicy.php](app/Policies/TaskPolicy.php)) + peran user (`admin` vs `member`) + **Sanctum Token Abilities**                                           |
+| **CRUD**                | Method manual `browse/read/edit/add/delete` (sempat tidak mengisi `user_id` saat `add`)                 | RESTful `apiResource('tasks', TaskController::class)` dengan [TaskResource.php](app/Http/Resources/TaskResource.php), pagination, serta filter `status`, `priority`, `search` |
+| **Validasi**            | Tidak ada validasi pada `BlogController`                                                                | Dedicated **Form Request** (`RegisterRequest`, `LoginRequest`, `StoreTaskRequest`, `UpdateTaskRequest`) + validasi transisi status                                            |
+| **Integration Testing** | 5 skenario _happy path_ pada `BlogCrudTest.php`                                                         | Pengujian lengkap di [AuthTest.php](tests/Feature/Api/AuthTest.php) & [TaskApiTest.php](tests/Feature/Api/TaskApiTest.php) (`200`, `201`, `401`, `403`, `404`, `422`)         |
+| **Unit Testing**        | 1 test sederhana pada `BlogOwnershipTest.php`                                                           | Pengujian terisolasi pada [TaskPolicyTest.php](tests/Unit/TaskPolicyTest.php) dan [TaskDomainTest.php](tests/Unit/TaskDomainTest.php) menggunakan dataset Pest                |
 
 ---
 
-## 4. Perintah Artisan Khusus DYSA
+## 3. Skema Database & Relasi
 
-- **`php artisan dysa:sync-artists`** — Menyinkronkan biografi, foto profil HD, genre, dan asal seluruh artis dari Wikipedia & Deezer (gunakan `--force` untuk memperbarui ulang semua).
-- **`php artisan dysa:prewarm-cache --limit=20`** — Mengunduh audio penuh lagu-lagu katalog ke `storage/app/public/songs/` agar pemutaran pertama langsung instan.
+Proyek ini menggunakan 3 tabel inti:
+
+1. **`users`**
+    - Kolom: `id`, `name`, `email` (unique), `password` (hashed), `role` (`admin` atau `member`, default `member`), `timestamps`.
+    - Relasi: `User hasMany Task`.
+2. **`personal_access_tokens`** (Laravel Sanctum)
+    - Menyimpan token ter-hash milik user beserta daftar `abilities` dalam format JSON (contoh: `["tasks:read", "tasks:create"]`).
+3. **`tasks`**
+    - Kolom: `id`, `user_id` (foreign key ke `users.id` dengan `cascadeOnDelete`), `title` (max 150), `description` (nullable), `status` (`todo`, `in_progress`, `done`), `priority` (`low`, `medium`, `high`), `due_date` (nullable date), `completed_at` (nullable timestamp), `timestamps`.
+    - Index komposit pada `['user_id', 'status']` untuk mempercepat query daftar task per user.
+    - Relasi: `Task belongsTo User`.
 
 ---
 
-## 5. Cara Instalasi & Menjalankan Lokal
+## 4. Penjelasan Mendalam 6 Komponen Wajib
+
+### 1. Authentikasi
+
+Diimplementasikan pada [AuthController.php](app/Http/Controllers/Api/AuthController.php) menggunakan **Laravel Sanctum** (`HasApiTokens` pada [User.php](app/Models/User.php)):
+
+- **Register (`POST /api/auth/register`)**: Memvalidasi input melalui `RegisterRequest`, menyimpan password dengan `Hash::make()`, menetapkan role `member` secara eksplisit (mencegah _mass-assignment privilege escalation_), lalu langsung menerbitkan Bearer token.
+- **Login (`POST /api/auth/login`)**: Memeriksa kecocokan `email` dan `password` dengan `Hash::check()`. User dapat meminta token dengan hak akses terbatas (_scoped abilities_), misalnya hanya `["tasks:read"]` untuk klien _read-only_.
+- **Profile (`GET /api/auth/me`)**: Mengembalikan identitas user dan daftar `abilities` milik token yang sedang dipakai.
+- **Logout (`POST /api/auth/logout` & `/api/auth/logout-all`)**: Mendukung pencabutan token perangkat saat ini saja (`currentAccessToken()->delete()`) maupun seluruh token aktif di semua perangkat (`tokens()->delete()`).
+
+### 2. Otorisasi
+
+Otorisasi diterapkan secara berlapis di [TaskPolicy.php](app/Policies/TaskPolicy.php) dan dipanggil melalui `Gate::authorize(...)` di [TaskController.php](app/Http/Controllers/Api/TaskController.php):
+
+- **Lapisan 1 — Sanctum Token Abilities:** Method `tokenHasAbility()` memeriksa apakah token yang digunakan memiliki izin `tasks:read`, `tasks:create`, `tasks:update`, atau `tasks:delete`. Jika tidak, Laravel mengembalikan `403 Forbidden` meskipun user tersebut adalah pemilik task.
+- **Lapisan 2 — Role & Ownership:**
+    - Role **`member`**: Hanya boleh melihat, mengubah, dan menghapus task dengan `$task->user_id === $user->id`.
+    - Role **`admin`** (`$user->isAdmin()`): Memiliki akses penuh untuk memantau, memperbarui, atau menghapus task milik user mana pun.
+- **Lapisan 3 — Query Scoping:** Pada endpoint `GET /api/tasks`, scope `Task::visibleTo($request->user())` membatasi query database sehingga `member` tidak pernah menerima data milik user lain.
+
+### 3. CRUD (Create, Read, Update, Delete)
+
+Dikelola oleh [TaskController.php](app/Http/Controllers/Api/TaskController.php) melalui `Route::apiResource('tasks', TaskController::class)` dan diformat oleh [TaskResource.php](app/Http/Resources/TaskResource.php):
+
+- **Create (`store`)**: Mengisi `user_id` otomatis dari `$request->user()->id`. Jika task dibuat langsung dengan status `done`, kolom `completed_at` otomatis diisi timestamp saat ini.
+- **Read (`index` & `show`)**:
+    - `index` menggunakan _eager loading_ `with('user:id,name,email')` untuk mencegah masalah N+1 query, mendukung pagination (`per_page` dibatasi antara 1–50), serta filter `?status=`, `?priority=`, dan `?search=` (mencari di `title` maupun `description`).
+    - `show` mengembalikan detail satu task beserta data `owner` dan status `is_overdue`.
+- **Update (`update`)**: Memperbarui field yang dikirim (`sometimes`) dan menyinkronkan `completed_at` secara otomatis ketika status berubah menjadi `done` atau berpindah dari `done` ke `in_progress`.
+- **Delete (`destroy`)**: Menghapus record task setelah lolos otorisasi `TaskPolicy::delete()`.
+
+### 4. Validation
+
+Seluruh validasi dipisahkan ke kelas **Form Request** dan **PHP Enum**:
+
+- [RegisterRequest.php](app/Http/Requests/Api/RegisterRequest.php): `name` (2–100 karakter), `email` (format email valid & unik di tabel `users`), `password` (minimal 8 karakter & wajib konfirmasi `password_confirmation`).
+- [LoginRequest.php](app/Http/Requests/Api/LoginRequest.php): `email`, `password`, serta validasi `abilities.*` menggunakan `Rule::in(['tasks:read', 'tasks:create', 'tasks:update', 'tasks:delete'])`.
+- [StoreTaskRequest.php](app/Http/Requests/Api/StoreTaskRequest.php): `title` (wajib, 3–150 karakter), `description` (opsional, maks 5000 karakter), `status` (`Rule::enum(TaskStatus::class)`), `priority` (`Rule::enum(TaskPriority::class)`), dan `due_date` (`after_or_equal:today` agar task baru tidak dibuat dengan tenggat masa lalu).
+- [UpdateTaskRequest.php](app/Http/Requests/Api/UpdateTaskRequest.php) + **Business Rule Validation**: Selain validasi tipe dan enum, `TaskController::update()` memvalidasi transisi status via `TaskStatus::canTransitionTo()`. Task yang sudah `done` tidak dapat langsung dikembalikan ke `todo` (harus ke `in_progress` terlebih dahulu) dan akan mengembalikan `422 Unprocessable Content`.
+
+### 5. Integration Testing
+
+Berada di `tests/Feature/Api/` menggunakan **Pest PHP** dan `LazilyRefreshDatabase` pada SQLite `:memory:` untuk menguji alur HTTP end-to-end:
+
+- [AuthTest.php](tests/Feature/Api/AuthTest.php): Menguji registrasi sukses (`201`), validasi registrasi gagal (`422`), login dengan scoped abilities (`200`), penolakan kredensial/ability salah (`422`), akses `/api/auth/me` (`200` dan `401`), serta `logout` & `logout-all`.
+- [TaskApiTest.php](tests/Feature/Api/TaskApiTest.php): Menguji penolakan tanpa token (`401`), pembuatan task & validasi ketat (`201` dan `422`), isolasi data antar member, filter `status`/`priority`/`search`, hak akses `admin` lintas user, penolakan akses non-pemilik (`403`), penegakan Sanctum token abilities (`403`), penolakan transisi status terlarang (`422`), dan resource tidak ditemukan (`404`).
+
+### 6. Unit Testing
+
+Berada di `tests/Unit/` untuk menguji aturan domain dan policy secara terisolasi tanpa melalui HTTP layer:
+
+- [TaskPolicyTest.php](tests/Unit/TaskPolicyTest.php): Menguji seluruh method `TaskPolicy` (`viewAny`, `create`, `view`, `update`, `delete`) untuk pemilik, pengguna lain, dan `admin`.
+- [TaskDomainTest.php](tests/Unit/TaskDomainTest.php): Menggunakan Pest dataset untuk menguji `Task::isOverdue()` (6 skenario tanggal & status), `TaskStatus::canTransitionTo()` (6 kombinasi transisi status), dan `TaskPriority::weight()` (urutan bobot `low < medium < high`).
+
+---
+
+## 5. Dokumentasi Endpoint API & Contoh Request/Response
+
+### Header Standar
+
+```http
+Accept: application/json
+Content-Type: application/json
+Authorization: Bearer <token>   # Wajib untuk endpoint terproteksi
+```
+
+### Contoh 1: Register (`POST /api/auth/register`)
+
+**Request:**
+
+```json
+{
+    "name": "Raka Pratama",
+    "email": "raka@example.com",
+    "password": "password123",
+    "password_confirmation": "password123"
+}
+```
+
+**Response `201 Created`:**
+
+```json
+{
+    "message": "Registrasi berhasil.",
+    "user": {
+        "id": 1,
+        "name": "Raka Pratama",
+        "email": "raka@example.com",
+        "role": "member"
+    },
+    "token_type": "Bearer",
+    "token": "1|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",Dynamic Yield Streaming Audio
+    "abilities": ["tasks:read", "tasks:create", "tasks:update", "tasks:delete"]
+}
+```
+
+### Contoh 2: Membuat Task (`POST /api/tasks`)
+
+**Request:**
+
+```json
+{
+    "title": "Menyusun Dokumentasi API",
+    "description": "Menambahkan contoh payload dan alur otorisasi.",
+    "status": "in_progress",
+    "priority": "high",
+    "due_date": "2026-12-04"
+}
+```
+
+**Response `201 Created`:**
+
+```json
+{
+    "data": {
+        "id": 1,
+        "title": "Menyusun Dokumentasi API",
+        "description": "Menambahkan contoh payload dan alur otorisasi.",
+        "status": "in_progress",
+        "priority": "high",
+        "due_date": "2026-12-04",
+        "is_overdue": false,
+        "completed_at": null,
+        "created_at": "2026-11-30T13:40:00+00:00",
+        "updated_at": "2026-11-30T13:40:00+00:00",
+        "owner": {
+            "id": 1,
+            "name": "Raka Pratama",
+            "email": "raka@example.com"
+        }
+    },
+    "message": "Task berhasil dibuat."
+}
+```
+
+### Contoh 3: Ringkasan Seluruh Endpoint
+
+| Group | Method      | Endpoint               | Ability        | Deskripsi                                             |
+| ----- | ----------- | ---------------------- | -------------- | ----------------------------------------------------- |
+| Auth  | `POST`      | `/api/auth/register`   | -              | Registrasi user baru (`member`)                       |
+| Auth  | `POST`      | `/api/auth/login`      | -              | Login & buat token (opsional `abilities`)             |
+| Auth  | `GET`       | `/api/auth/me`         | -              | Profil user & abilities token aktif                   |
+| Auth  | `POST`      | `/api/auth/logout`     | -              | Hapus token saat ini                                  |
+| Auth  | `POST`      | `/api/auth/logout-all` | -              | Hapus semua token milik user                          |
+| Tasks | `GET`       | `/api/tasks`           | `tasks:read`   | Daftar task + filter (`status`, `priority`, `search`) |
+| Tasks | `POST`      | `/api/tasks`           | `tasks:create` | Tambah task baru                                      |
+| Tasks | `GET`       | `/api/tasks/{task}`    | `tasks:read`   | Detail task                                           |
+| Tasks | `PUT/PATCH` | `/api/tasks/{task}`    | `tasks:update` | Update task & sinkronisasi `completed_at`             |
+| Tasks | `DELETE`    | `/api/tasks/{task}`    | `tasks:delete` | Hapus task                                            |
+
+---
+
+## 6. Struktur Pengujian (Integration & Unit Testing)
+
+Hasil eksekusi pengujian terakhir dengan `php artisan test --compact`:
+
+- **Total Test:** `33 passed` (`0 failed`)
+- **Total Assertions:** `99`
+- **Formatter (`vendor/bin/pint --format agent`):** `passed`
 
 ```bash
+# Menjalankan seluruh test suite
+php artisan test --compact
+
+# Menjalankan hanya Integration Test
+php artisan test tests/Feature/Api --compact
+
+# Menjalankan hanya Unit Test
+php artisan test tests/Unit --compact
+```
+
+---
+
+## 7. Cara Instalasi & Menjalankan Secara Lokal
+
+```bash
+# 1. Clone repository
+git clone https://github.com/heliosparta18/uas_into.git
+cd uas_into
+
+# 2. Install dependensi PHP
 composer install
+
+# 3. Konfigurasi environment & database
 cp .env.example .env
 php artisan key:generate
-php artisan storage:link
-php artisan migrate:fresh --seed
-php artisan dysa:sync-artists
+php artisan migrate
+
+# 4. Jalankan server pengembangan
 php artisan serve
 ```
 
-> Untuk mengunduh full-track audio lokal otomatis, pastikan `bin/yt-dlp.exe` tersedia di folder `bin/`.
+---
+
+## 8. Bukti Tampilan UI Web
+
+Selain menyediakan endpoint RESTful API di bawah prefix `/api/*`, aplikasi ini juga dilengkapi antarmuka web pada route utama (`GET /` di [routes/web.php](routes/web.php) dan [resources/views/welcome.blade.php](resources/views/welcome.blade.php)) untuk memverifikasi secara visual bahwa server Laravel, koneksi database, dan layanan health-check berjalan dengan normal.
+
+### A. Tampilan UI Awal (Full View)
+
+![Tampilan UI Awal](docs/screenshots/ui-overview.jpg)
+
+**Penjelasan Teknis & Fungsional:**
+
+- **Verifikasi Server & Database Real-Time:** Saat route `GET /` diakses, backend menjalankan `DB::connection()->getPdo()` di dalam blok `try-catch` serta membaca versi Laravel, versi PHP, dan _environment_ aktif secara langsung (tanpa data statis/palsu) untuk dikirim ke tampilan.
+- **Animasi Pembuka (_Liquid Glass Slime Intro_):** Ketika halaman pertama kali dibuka atau dimuat ulang, tirai kaca transparan dengan tepi gelombang SVG (`#slime-intro`) langsung bergerak naik dari bawah ke atas (`2200ms`, `0ms` delay) bersamaan dengan kemunculan elastis panel utama.
+- **Latar Belakang 3D Parallax:** Gambar latar [hero-bg.jpg](public/images/hero-bg.jpg) telah melalui proses rotasi dari orientasi potret ke landscape serta _upscaling_ menjadi resolusi `1376x768` (16:9) agar tajam di layar desktop. Lapisan latar (`.bg-3d-layer`) bergerak dan miring secara halus dalam ruang 3D (`perspective(1200px)`, `translate3d`, `rotateX/rotateY`) mengikuti posisi kursor pengguna.
+- **Tata Letak Responsif:** Pada layar desktop, panel status diletakkan di sisi kanan dan pemutar musik di kiri bawah sehingga fokus visual latar belakang di sisi kiri-tengah tetap terjaga; pada layar kecil (`max-width: 1024px`), kedua komponen otomatis tersusun vertikal agar tetap nyaman dibaca.
 
 ---
 
-## 6. Pengujian Otomatis (Pest PHP & Laravel Pint)
+### B. Panel Utama Status Layanan — UAS Interoperabilitas (Kotak Kanan)
 
-Seluruh fitur utama (homepage, pencarian terpadu, playlist CRUD & isolasi multi-user, HTTP 206 Range streaming, pencocokan durasi LRCLIB, profil artis, dan filter anti-karaoke) diuji dengan **Pest PHP** dan diformat dengan **Laravel Pint**:
+![Panel Status UAS Interoperabilitas](docs/screenshots/ui-status-card.jpg)
 
-```bash
-vendor/bin/pint --format agent
-php artisan test --compact
-```
+**Penjelasan Teknis & Fungsional:**
+
+- **Efek _Liquid Glass_ Refraktif & Dispersi Sudut:** Panel utama (`#glass-card`) menggunakan filter SVG `<feTurbulence>` dan `<feDisplacementMap>` (`#liquid-refraction`, `scale="44"`) yang dipadukan dengan `blur(1.2px)` ringan sehingga objek di belakang kaca tampak mengalami pembiasan cahaya seperti efek optik di balik air, ditambah tepi pelangi tipis (_chromatic prism rim_) khusus di sudut berlawanan menggunakan `mask-composite: exclude`.
+- **Kursor Lensa _Liquid Glass_:** Di dalam area panel utama, elemen `.cursor-liquid-orb` mengikuti pergerakan pointer secara halus menggunakan _linear interpolation_ (`requestAnimationFrame`) dan memudar keluar (_fade out_) secara bertahap ketika kursor meninggalkan batas panel.
+- **4-in-1 Segmented Control (`Environment`, `Database`, `Laravel`, `PHP`):** Keempat informasi runtime digabungkan dalam satu bar membulat (`.meta-segmented`). Saat salah satu item dipilih, pil kaca `.meta-slider` meluncur mulus ke item target disertai jejak cairan sementara (`.meta-slider-trail`) yang meregang dan menyatu kembali.
+- **Pengujian Koneksi Langsung (`/up`) & Animasi Gelembung 3D:** Tombol abu-abu kaca **Uji Koneksi Health Check** mengirim request asinkron `fetch('/up')` ke endpoint health-check bawaan Laravel, menampilkan status HTTP beserta latensi respons dalam milidetik (`ms`), sekaligus memicu tetesan air dan gelombang gelembung 3D yang menyebar di dalam panel utama disertai reaksi goyang 3D fisik pada kotak.
+- **Ringkasan Endpoint API:** Menampilkan daftar endpoint utama (`/api/auth/register`, `/api/auth/login`, dan `/api/tasks`) sebagai referensi cepat bagi penguji API.
+
+---
+
+### C. Pemutar Musik & Daftar Lagu _Liquid Glass_ (Kotak Kiri Bawah)
+
+![Pemutar Musik Liquid Glass](docs/screenshots/ui-music-player.jpg)
+
+**Penjelasan Teknis & Fungsional:**
+
+- **Konsistensi Gaya _Liquid Glass_:** Kotak pemutar musik (`.music-glass`) menerapkan shader SVG `#liquid-refraction`, sudut membulat (`30px`), dan aksen dispersi pelangi sudut yang seragam dengan panel utama.
+- **Kontrol Autoplay Cerdas (Buka Pertama vs Refresh):** Menggunakan Navigation Timing API (`performance.getEntriesByType('navigation')[0].type === 'reload'`), lagu pertama **Merry Christmas, Please Don't Call** disetel untuk otomatis diputar hanya saat halaman pertama kali dibuka (`navigate`), dan tidak otomatis berputar saat halaman di-refresh (`reload`) sehingga pengguna tetap memiliki kendali penuh.
+- **Lirik Tersinkronisasi Tanpa _Flicker_:** Seluruh baris lirik dirender ke dalam `.music-lyrics-track` dan disinkronkan dengan event `timeupdate` dari elemen `<audio>`. Trek lirik hanya digeser secara vertikal (`translate3d`) ketika indeks baris aktif benar-benar berubah, menghasilkan transisi _slide_ ke atas yang halus dengan gradasi _mask_ di tepi atas dan bawah.
+- **Bar Durasi & Penunjuk Detik:** _Progress bar_ interaktif (`<input type="range">`) memungkinkan pengguna melompat ke bagian lagu mana pun (_seeking_), disertai penunjuk waktu berjalan dalam format `menit:detik (X dtk)` dan total durasi lagu.
+- **Daftar Lagu _Sliding_ & Membesar:** Menekan tombol **List** memperbesar kartu musik secara elastis dan membuka daftar 4 lagu lokal dari `public/audio/` (_Merry Christmas, Please Don't Call_, _Bye x Into You (Altare)_, _Magnolia_, dan _Cinderella ft. Ty Dolla $ign_) dengan pil slider aktif yang berpindah mulus saat lagu diganti.
