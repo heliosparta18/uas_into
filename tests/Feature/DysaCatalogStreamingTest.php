@@ -2,6 +2,7 @@
 
 use App\Models\Song;
 use App\Services\MetadataFetcherService;
+use App\Services\MusicCatalogService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -170,4 +171,35 @@ test('lyric candidates endpoint returns duration-matched lrclib versions', funct
     expect($best)->not->toBeNull()
         ->and($best['album_name'])->toBe('1989')
         ->and($best['auto_offset'])->toBe(1.0);
+});
+
+test('auth register login demo and multi user playlist isolation work', function (): void {
+    $reg = $this->postJson('/dysa/auth/register', [
+        'name' => 'User Satu',
+        'email' => 'satu@dysa.test',
+        'password' => 'secret123',
+    ]);
+    $reg->assertCreated()->assertJsonPath('user.name', 'User Satu');
+
+    $pl = $this->postJson('/dysa/playlists', ['name' => 'Private Mix Satu']);
+    $pl->assertCreated();
+    $plId = $pl->json('playlist.id');
+
+    $this->postJson('/dysa/auth/logout')->assertOk();
+
+    $this->postJson('/dysa/auth/register', [
+        'name' => 'User Dua',
+        'email' => 'dua@dysa.test',
+        'password' => 'secret123',
+    ])->assertCreated();
+
+    $this->deleteJson("/dysa/playlists/{$plId}")->assertForbidden();
+});
+
+test('anti karaoke filter blocks karaoke and tribute versions unless searched explicitly', function (): void {
+    $svc = app(MusicCatalogService::class);
+
+    expect($svc->isBlockedVersion('Satu Bulan (Originally Performed by Bernadya) [Karaoke Version]', 'karaoke SESH'))->toBeTrue()
+        ->and($svc->isBlockedVersion('Satu Bulan', 'Bernadya'))->toBeFalse()
+        ->and($svc->isBlockedVersion('Satu Bulan [Karaoke Version]', 'karaoke SESH', 'satu bulan karaoke'))->toBeFalse();
 });

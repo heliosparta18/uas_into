@@ -1,5 +1,14 @@
 <section class="view-section" id="view-profile" aria-label="Profil Pengguna dan Statistik">
-    <h1 style="margin:0 0 14px;font-size:1.5rem;">Profil &amp; Statistik Mendengarkan</h1>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;flex-wrap:wrap;">
+        <h1 style="margin:0;font-size:1.5rem;">Profil &amp; Statistik Mendengarkan</h1>
+        <div style="display:flex;gap:8px;">
+            @auth
+                <button type="button" class="mini-btn" id="logout-btn">Keluar (Logout)</button>
+            @else
+                <button type="button" class="mini-btn is-active" id="profile-auth-btn">Masuk / Daftar Akun</button>
+            @endauth
+        </div>
+    </div>
     <div class="home-quick-grid" style="margin-bottom:18px;">
         <div class="right-subcard"><div class="section-heading">Total Waktu Dengar</div><strong style="font-size:1.3rem;" id="stat-minutes">0 mnt</strong></div>
         <div class="right-subcard"><div class="section-heading">Total Putar</div><strong style="font-size:1.3rem;" id="stat-plays">0</strong></div>

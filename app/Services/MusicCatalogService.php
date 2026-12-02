@@ -81,7 +81,7 @@ class MusicCatalogService
             $results = [];
             $seen = [];
 
-            foreach ($this->searchItunes($query, $itunesLimit) as $track) {
+            foreach ($this->searchItunes($query, $itunesLimit, true) as $track) {
                 $key = strtolower($track['title'].'|'.$track['artist_name']);
                 if (! isset($seen[$key])) {
                     $seen[$key] = true;
@@ -98,13 +98,13 @@ class MusicCatalogService
      *
      * @return list<array<string, mixed>>
      */
-    public function searchItunes(string $query, int $limit = 15): array
+    public function searchItunes(string $query, int $limit = 15, bool $allowExplicitFilterBypass = false): array
     {
         try {
             $response = Http::timeout(6)->get('https://itunes.apple.com/search', [
                 'term' => $query,
                 'entity' => 'song',
-                'limit' => $limit,
+                'limit' => min(25, $limit + 5),
             ]);
 
             if (! $response->successful()) {
@@ -119,8 +119,15 @@ class MusicCatalogService
             $tracks = [];
             foreach ($items as $item) {
                 $mapped = $this->mapItunesTrack($item);
-                if ($mapped !== null) {
-                    $tracks[] = $mapped;
+                if ($mapped === null) {
+                    continue;
+                }
+                if ($this->isBlockedVersion($mapped['title'], $mapped['artist_name'], $allowExplicitFilterBypass ? $query : '')) {
+                    continue;
+                }
+                $tracks[] = $mapped;
+                if (count($tracks) >= $limit) {
+                    break;
                 }
             }
 
@@ -128,6 +135,29 @@ class MusicCatalogService
         } catch (Throwable) {
             return [];
         }
+    }
+
+    public function isBlockedVersion(string $title, string $artist, string $explicitQuery = ''): bool
+    {
+        $blacklist = [
+            'karaoke',
+            'originally performed by',
+            'instrumental version',
+            'tribute',
+            'ringtone',
+            'cover by',
+        ];
+
+        $haystack = strtolower("{$title} {$artist}");
+        $queryLower = strtolower($explicitQuery);
+
+        foreach ($blacklist as $term) {
+            if (str_contains($haystack, $term) && ! str_contains($queryLower, $term)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

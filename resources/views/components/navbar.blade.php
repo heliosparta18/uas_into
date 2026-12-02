@@ -15,7 +15,15 @@
 
     <div class="topbar-right">
         <button type="button" class="mini-btn" id="open-upload-btn">+ Upload Lagu</button>
-        <button type="button" class="mini-btn" id="profile-btn">Profil &amp; Stats</button>
+        @auth
+            <button type="button" class="avatar-btn" id="profile-btn">
+                <span class="avatar-dot">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
+                <span>{{ auth()->user()->name }}</span>
+            </button>
+        @else
+            <button type="button" class="mini-btn" id="open-auth-btn">Masuk / Daftar</button>
+            <button type="button" class="mini-btn" id="profile-btn">Profil &amp; Stats</button>
+        @endauth
         <div class="status-pill" style="color: {{ $databaseConnected ? '#86EFAC' : '#FCA5A5' }};">
             <span class="status-dot" aria-hidden="true"></span>
             <span>{{ $databaseConnected ? 'API & DB Aktif' : 'DB Bermasalah' }}</span>

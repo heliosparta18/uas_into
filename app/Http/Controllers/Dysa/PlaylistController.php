@@ -46,6 +46,7 @@ class PlaylistController extends Controller
 
     public function update(Request $request, Playlist $playlist): JsonResponse
     {
+        $this->authorizePlaylistOwner($request, $playlist);
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'min:1', 'max:80'],
             'description' => ['nullable', 'string', 'max:255'],
@@ -76,8 +77,9 @@ class PlaylistController extends Controller
         ]);
     }
 
-    public function destroy(Playlist $playlist): JsonResponse
+    public function destroy(Request $request, Playlist $playlist): JsonResponse
     {
+        $this->authorizePlaylistOwner($request, $playlist);
         $playlist->delete();
 
         return response()->json(['message' => 'Playlist berhasil dihapus.']);
@@ -85,6 +87,7 @@ class PlaylistController extends Controller
 
     public function addSong(Request $request, Playlist $playlist): JsonResponse
     {
+        $this->authorizePlaylistOwner($request, $playlist);
         $data = $request->validate([
             'song_id' => ['required', 'integer', 'exists:songs,id'],
         ]);
@@ -102,8 +105,9 @@ class PlaylistController extends Controller
         ]);
     }
 
-    public function removeSong(Playlist $playlist, Song $song): JsonResponse
+    public function removeSong(Request $request, Playlist $playlist, Song $song): JsonResponse
     {
+        $this->authorizePlaylistOwner($request, $playlist);
         $playlist->songs()->detach($song->id);
 
         return response()->json([
@@ -113,6 +117,7 @@ class PlaylistController extends Controller
 
     public function reorderSongs(Request $request, Playlist $playlist): JsonResponse
     {
+        $this->authorizePlaylistOwner($request, $playlist);
         $data = $request->validate([
             'song_ids' => ['required', 'array', 'min:1'],
             'song_ids.*' => ['integer', 'exists:songs,id'],
@@ -141,5 +146,13 @@ class PlaylistController extends Controller
             'pinned_order' => $playlist->pinned_order,
             'song_ids' => $playlist->songs->pluck('id')->values()->all(),
         ];
+    }
+
+    private function authorizePlaylistOwner(Request $request, Playlist $playlist): void
+    {
+        $user = $request->user() ?? User::query()->first();
+        if ($playlist->user_id !== null && $user !== null && (int) $playlist->user_id !== (int) $user->id) {
+            abort(403, 'Anda tidak memiliki akses untuk mengubah playlist ini.');
+        }
     }
 }

@@ -12,9 +12,12 @@ class CatalogSeeder extends Seeder
     {
         $this->call(DysaCatalogSeeder::class);
 
-        // Remove any random underground Audius tracks from previous seed runs
+        // Remove any random underground Audius or karaoke/cover tracks
         Song::query()
             ->where('file_path', 'like', '%audius.co%')
+            ->orWhere('title', 'like', '%Karaoke%')
+            ->orWhere('title', 'like', '%Originally Performed%')
+            ->orWhere('artist_name', 'like', '%karaoke%')
             ->delete();
 
         /** @var MusicCatalogService $catalog */

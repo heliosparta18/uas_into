@@ -18,6 +18,13 @@
     <button type="button" class="context-item" data-action="queue">Tambahkan ke Antrian</button>
     <button type="button" class="context-item" data-action="play-next">Putar Berikutnya (Play Next)</button>
     <button type="button" class="context-item" data-action="like">Simpan / Hapus dari Liked Songs</button>
+    <div class="context-submenu-wrap" id="ctx-add-playlist-wrap">
+        <button type="button" class="context-item" id="ctx-add-playlist-trigger" style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+            <span>Tambah ke Playlist</span>
+            <span>&#9656;</span>
+        </button>
+        <div class="context-submenu" id="ctx-playlist-submenu"></div>
+    </div>
     <button type="button" class="context-item" data-action="edit">Edit Metadata &amp; Lirik .LRC</button>
     <button type="button" class="context-item" data-action="artist">Buka Halaman Artis</button>
     <button type="button" class="context-item" data-action="album">Buka Album</button>
@@ -137,6 +144,39 @@
                 <select id="quote-line-select" class="sort-select"></select>
             </div>
             <button type="button" class="btn-primary-mono" id="quote-download-btn" style="justify-content:center;">Unduh Kartu PNG</button>
+        </div>
+    </div>
+</div>
+
+<!-- Auth Modal (Login / Register / Demo) -->
+<div class="glass-modal-backdrop" id="auth-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="glass-panel glass-modal" style="max-width:420px;">
+        <div class="modal-header">
+            <h2 class="modal-title">Akun DYSA</h2>
+            <button type="button" class="mini-btn modal-close-trigger">Tutup</button>
+        </div>
+        <div class="modal-body">
+            <div class="soundlab-tabs" role="tablist">
+                <button type="button" class="soundlab-tab is-active" data-auth-tab="login">Masuk</button>
+                <button type="button" class="soundlab-tab" data-auth-tab="register">Daftar Baru</button>
+            </div>
+
+            <form id="auth-login-form" class="soundlab-pane is-active" data-auth-pane="login">
+                <input type="email" name="email" class="glass-input" placeholder="Email..." required>
+                <input type="password" name="password" class="glass-input" placeholder="Password..." required>
+                <button type="submit" class="btn-primary-mono" style="justify-content:center;">Masuk ke Akun</button>
+            </form>
+
+            <form id="auth-register-form" class="soundlab-pane" data-auth-pane="register">
+                <input type="text" name="name" class="glass-input" placeholder="Nama lengkap..." required>
+                <input type="email" name="email" class="glass-input" placeholder="Email..." required>
+                <input type="password" name="password" class="glass-input" placeholder="Password (min. 6 karakter)..." required minlength="6">
+                <button type="submit" class="btn-primary-mono" style="justify-content:center;">Buat Akun</button>
+            </form>
+
+            <div style="border-top:1px solid rgba(255,255,255,.12);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+                <button type="button" class="btn-secondary-mono" id="demo-login-btn" style="justify-content:center;">Masuk sebagai Akun Demo</button>
+            </div>
         </div>
     </div>
 </div>

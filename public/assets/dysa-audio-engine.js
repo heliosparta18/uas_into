@@ -165,6 +165,23 @@
         artistPlayBtn: document.getElementById('artist-play-btn'),
         artistFollowBtn: document.getElementById('artist-follow-btn'),
 
+        albumDetailHeader: document.getElementById('album-detail-header'),
+        albumDetailTracks: document.getElementById('album-detail-tracks'),
+
+        openAuthBtn: document.getElementById('open-auth-btn'),
+        profileAuthBtn: document.getElementById('profile-auth-btn'),
+        logoutBtn: document.getElementById('logout-btn'),
+        authModal: document.getElementById('auth-modal-backdrop'),
+        authLoginForm: document.getElementById('auth-login-form'),
+        authRegisterForm: document.getElementById('auth-register-form'),
+        demoLoginBtn: document.getElementById('demo-login-btn'),
+
+        ctxAddPlaylistWrap: document.getElementById('ctx-add-playlist-wrap'),
+        ctxPlaylistSubmenu: document.getElementById('ctx-playlist-submenu'),
+
+        mobileBottomNav: document.getElementById('mobile-bottom-nav'),
+        mobileDrawerBackdrop: document.getElementById('mobile-drawer-backdrop'),
+
         queueDrawer: document.getElementById('queue-drawer'),
         queueOpenBtn: document.getElementById('queue-open-btn'),
         queueCloseBtn: document.getElementById('queue-close-btn'),
@@ -827,7 +844,14 @@
         ensureAudioGraph();
         const deck = currentDeck();
         if (!deck || !state.currentSongId) {
-            if (state.songs.length > 0) {
+            if (boot.shareToken) {
+            const shared = state.playlists.find((p) => p.share_token === boot.shareToken);
+            if (shared) {
+                openPlaylistDetail(shared.id);
+            }
+        }
+
+        if (state.songs.length > 0) {
                 loadSong(state.songs[0].id, true);
             }
             return;
@@ -1263,7 +1287,7 @@
 
         if (dom.playlistDetailTracks) {
             dom.playlistDetailTracks.innerHTML = `<div class="track-table">${songs.map((s, idx) => `
-                <div class="track-row ${Number(s.id) === state.currentSongId ? 'is-active' : ''}" data-song-id="${s.id}">
+                <div class="track-row ${Number(s.id) === state.currentSongId ? 'is-active' : ''}" draggable="true" data-pl-song-id="${s.id}" data-song-id="${s.id}">
                     <span class="track-num">${idx + 1}</span>
                     <div class="track-main">
                         <img src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
@@ -1277,8 +1301,88 @@
                     <button type="button" class="icon-btn" data-remove-from-pl="${s.id}" title="Hapus dari playlist">×</button>
                 </div>
             `).join('')}</div>`;
+
+            let dragSrcId = null;
+            dom.playlistDetailTracks.querySelectorAll('.track-row[draggable="true"]').forEach((row) => {
+                row.addEventListener('dragstart', () => {
+                    dragSrcId = Number(row.dataset.plSongId);
+                    row.classList.add('is-dragging');
+                });
+                row.addEventListener('dragend', () => row.classList.remove('is-dragging'));
+                row.addEventListener('dragover', (e) => e.preventDefault());
+                row.addEventListener('drop', async (e) => {
+                    e.preventDefault();
+                    const targetId = Number(row.dataset.plSongId);
+                    if (!dragSrcId || !targetId || dragSrcId === targetId) return;
+                    const ids = [...(pl.song_ids || [])].map(Number);
+                    const fromIdx = ids.indexOf(dragSrcId);
+                    const toIdx = ids.indexOf(targetId);
+                    if (fromIdx < 0 || toIdx < 0) return;
+                    ids.splice(fromIdx, 1);
+                    ids.splice(toIdx, 0, dragSrcId);
+                    pl.song_ids = ids;
+                    openPlaylistDetail(pl.id);
+                    try {
+                        await apiFetch(`/dysa/playlists/${pl.id}/reorder`, {
+                            method: 'PUT',
+                            body: JSON.stringify({ song_ids: ids }),
+                        });
+                        renderSidebarList();
+                        showToast('Urutan playlist disimpan');
+                    } catch (err) {
+                        showToast(err.message);
+                    }
+                });
+            });
         }
         setView('playlist-detail');
+    }
+
+    function openAlbumDetail(albumName, artistName = '') {
+        const targetAlbum = String(albumName || 'Single').trim();
+        const songs = state.songs.filter((s) =>
+            String(s.album_name || 'Single').toLowerCase() === targetAlbum.toLowerCase()
+            && (!artistName || String(s.artist_name).toLowerCase() === String(artistName).toLowerCase())
+        );
+        const first = songs[0];
+
+        if (dom.albumDetailHeader) {
+            dom.albumDetailHeader.innerHTML = `
+                <div class="detail-hero">
+                    <img class="detail-cover" src="${esc(safeCover(first?.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
+                    <div class="detail-info">
+                        <div class="detail-kicker">Album</div>
+                        <h1 class="detail-title">${esc(targetAlbum)}</h1>
+                        <div class="detail-sub">${esc(first?.artist_name || artistName || 'DYSA')} · ${esc(first?.release_year || '')} · ${songs.length} lagu</div>
+                        <div class="detail-actions">
+                            <button type="button" class="btn-primary-mono" id="album-play-all-btn">${SVG.play} Putar Album</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('album-play-all-btn')?.addEventListener('click', () => {
+                if (songs.length) loadSong(songs[0].id, true);
+            });
+        }
+
+        if (dom.albumDetailTracks) {
+            dom.albumDetailTracks.innerHTML = `<div class="track-table">${songs.map((s, idx) => `
+                <div class="track-row ${Number(s.id) === state.currentSongId ? 'is-active' : ''}" data-song-id="${s.id}">
+                    <span class="track-num">${idx + 1}</span>
+                    <div class="track-main">
+                        <img src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
+                        <div style="min-width:0;">
+                            <div class="track-title">${esc(s.title)}</div>
+                            <div class="track-artist">${esc(s.artist_name)}</div>
+                        </div>
+                    </div>
+                    <div class="track-album">${esc(s.genre || '-')}</div>
+                    <div class="track-duration">${formatTime(s.duration)}</div>
+                    <span></span>
+                </div>
+            `).join('')}</div>`;
+        }
+        setView('album-detail');
     }
 
     function openArtistDetail(artistName) {
@@ -1318,6 +1422,28 @@
         if (dom.artistPlayBtn) {
             dom.artistPlayBtn.onclick = () => {
                 if (songs.length) loadSong(songs[0].id, true);
+            };
+        }
+
+        if (dom.artistFollowBtn) {
+            dom.artistFollowBtn.onclick = async () => {
+                let target = state.artists.find((a) => a.name.toLowerCase() === String(artistName).toLowerCase());
+                if (!target?.id) {
+                    const fetched = await apiFetch(`/dysa/artist/info?name=${encodeURIComponent(artistName)}`).catch(() => ({}));
+                    if (fetched.artist) {
+                        target = fetched.artist;
+                        state.artists.push(target);
+                    }
+                }
+                if (!target?.id) return;
+                try {
+                    const res = await apiFetch(`/dysa/artists/${target.id}/follow`, { method: 'POST' });
+                    target.is_followed = Boolean(res.is_followed);
+                    renderDetail(target);
+                    showToast(target.is_followed ? `Mengikuti ${target.name}` : `Berhenti mengikuti ${target.name}`);
+                } catch (err) {
+                    showToast(err.message);
+                }
             };
         }
 
@@ -2146,7 +2272,26 @@
         });
 
         // Delegated song/artist/playlist clicks
-        document.addEventListener('click', (e) => {
+        document.addEventListener('click', async (e) => {
+            const remPlBtn = e.target.closest('[data-remove-from-pl]');
+            if (remPlBtn && state.selectedPlaylistId) {
+                const songId = Number(remPlBtn.dataset.removeFromPl);
+                try {
+                    const res = await apiFetch(`/dysa/playlists/${state.selectedPlaylistId}/songs/${songId}`, { method: 'DELETE' });
+                    const pl = state.playlists.find((p) => Number(p.id) === Number(state.selectedPlaylistId));
+                    if (pl && res.playlist) {
+                        pl.song_ids = res.playlist.song_ids;
+                    }
+                    openPlaylistDetail(state.selectedPlaylistId);
+                    renderPlaylistTabs();
+                    renderSidebarList();
+                    renderHomeView();
+                    showToast('Lagu dihapus dari playlist');
+                } catch (err) {
+                    showToast(err.message);
+                }
+                return;
+            }
             const onlineEl = e.target.closest('[data-online-key]');
             if (onlineEl) {
                 const track = state.onlineTracks.get(onlineEl.dataset.onlineKey);
@@ -2201,11 +2346,35 @@
             if (!songEl || !dom.contextMenu) return;
             e.preventDefault();
             state.contextSongId = Number(songEl.dataset.songId);
+            if (dom.ctxPlaylistSubmenu) {
+                dom.ctxPlaylistSubmenu.innerHTML = state.playlists.length
+                    ? state.playlists.map((p) => `<button type="button" class="context-item" data-add-to-pl="${p.id}">${esc(p.name)}</button>`).join('')
+                    : '<div style="padding:8px;font-size:11.5px;color:var(--text-muted);">Belum ada playlist</div>';
+            }
             dom.contextMenu.style.left = `${Math.min(window.innerWidth - 210, e.clientX)}px`;
-            dom.contextMenu.style.top = `${Math.min(window.innerHeight - 230, e.clientY)}px`;
+            dom.contextMenu.style.top = `${Math.min(window.innerHeight - 250, e.clientY)}px`;
             dom.contextMenu.classList.add('is-open');
         });
-        dom.contextMenu?.addEventListener('click', (e) => {
+        dom.contextMenu?.addEventListener('click', async (e) => {
+            const addPlBtn = e.target.closest('[data-add-to-pl]');
+            if (addPlBtn && state.contextSongId) {
+                const plId = Number(addPlBtn.dataset.addToPl);
+                dom.contextMenu.classList.remove('is-open');
+                try {
+                    const res = await apiFetch(`/dysa/playlists/${plId}/songs`, {
+                        method: 'POST',
+                        body: JSON.stringify({ song_id: state.contextSongId }),
+                    });
+                    const pl = state.playlists.find((p) => Number(p.id) === plId);
+                    if (pl && res.playlist) pl.song_ids = res.playlist.song_ids;
+                    renderPlaylistTabs();
+                    renderHomeView();
+                    showToast(`Ditambahkan ke ${pl?.name || 'playlist'}`);
+                } catch (err) {
+                    showToast(err.message);
+                }
+                return;
+            }
             const btn = e.target.closest('[data-action]');
             if (!btn || !state.contextSongId) return;
             const action = btn.dataset.action;
@@ -2225,6 +2394,8 @@
                 openEditSongModal(state.contextSongId);
             } else if (action === 'artist' && s) {
                 openArtistDetail(s.artist_name);
+            } else if (action === 'album' && s) {
+                openAlbumDetail(s.album_name, s.artist_name);
             }
         });
 
@@ -2436,6 +2607,85 @@
         });
         dom.cinemaBtn?.addEventListener('click', () => setView('now-playing'));
 
+        // Auth Modal & Multi-User Controls
+        const openAuth = () => dom.authModal?.classList.add('is-open');
+        dom.openAuthBtn?.addEventListener('click', openAuth);
+        dom.profileAuthBtn?.addEventListener('click', openAuth);
+        document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
+            tab.addEventListener('click', () => {
+                const target = tab.dataset.authTab;
+                document.querySelectorAll('[data-auth-tab]').forEach((t) => t.classList.toggle('is-active', t === tab));
+                document.querySelectorAll('[data-auth-pane]').forEach((p) => p.classList.toggle('is-active', p.dataset.authPane === target));
+            });
+        });
+        dom.authLoginForm?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            try {
+                await apiFetch('/dysa/auth/login', {
+                    method: 'POST',
+                    body: JSON.stringify({ email: fd.get('email'), password: fd.get('password') }),
+                });
+                window.location.reload();
+            } catch (err) {
+                showToast(err.message);
+            }
+        });
+        dom.authRegisterForm?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            try {
+                await apiFetch('/dysa/auth/register', {
+                    method: 'POST',
+                    body: JSON.stringify({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password') }),
+                });
+                window.location.reload();
+            } catch (err) {
+                showToast(err.message);
+            }
+        });
+        dom.demoLoginBtn?.addEventListener('click', async () => {
+            try {
+                await apiFetch('/dysa/auth/demo', { method: 'POST' });
+                window.location.reload();
+            } catch (err) {
+                showToast(err.message);
+            }
+        });
+        dom.logoutBtn?.addEventListener('click', async () => {
+            try {
+                await apiFetch('/dysa/auth/logout', { method: 'POST' });
+                window.location.reload();
+            } catch (err) {
+                showToast(err.message);
+            }
+        });
+
+        // Mobile Bottom Navigation & Slide-Over Drawers
+        const closeMobileDrawers = () => {
+            document.querySelector('.sidebar-left')?.classList.remove('is-mobile-open');
+            document.querySelector('.sidebar-right')?.classList.remove('is-mobile-open');
+            dom.mobileDrawerBackdrop?.classList.remove('is-open');
+        };
+        dom.mobileDrawerBackdrop?.addEventListener('click', closeMobileDrawers);
+        dom.mobileBottomNav?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-mobile-nav]');
+            if (!btn) return;
+            const target = btn.dataset.mobileNav;
+            dom.mobileBottomNav.querySelectorAll('.mobile-nav-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+            closeMobileDrawers();
+            if (target === 'home') {
+                setView('home');
+            } else if (target === 'lyrics') {
+                setView('now-playing');
+            } else if (target === 'library') {
+                document.querySelector('.sidebar-left')?.classList.add('is-mobile-open');
+                dom.mobileDrawerBackdrop?.classList.add('is-open');
+            } else if (target === 'soundlab') {
+                dom.eqModal?.classList.add('is-open');
+            }
+        });
+
         // Keyboard shortcuts
         document.addEventListener('keydown', (e) => {
             const tag = document.activeElement?.tagName;
@@ -2466,6 +2716,13 @@
         bindEvents();
         startVisualizerLoop();
         setView('now-playing', false);
+
+        if (boot.shareToken) {
+            const shared = state.playlists.find((p) => p.share_token === boot.shareToken);
+            if (shared) {
+                openPlaylistDetail(shared.id);
+            }
+        }
 
         if (state.songs.length > 0) {
             loadSong(state.songs[0].id, false);

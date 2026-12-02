@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Dysa\AuthController;
 use App\Http\Controllers\Dysa\PlayerController;
 use App\Http\Controllers\Dysa\PlaylistController;
 use App\Http\Controllers\Dysa\ProfileController;
@@ -36,4 +37,9 @@ Route::prefix('dysa')->group(function (): void {
     Route::put('/playlists/{playlist}/reorder', [PlaylistController::class, 'reorderSongs'])->name('dysa.playlists.songs.reorder');
 
     Route::put('/profile', [ProfileController::class, 'update'])->name('dysa.profile.update');
+
+    Route::post('/auth/login', [AuthController::class, 'login'])->name('dysa.auth.login');
+    Route::post('/auth/register', [AuthController::class, 'register'])->name('dysa.auth.register');
+    Route::post('/auth/demo', [AuthController::class, 'demo'])->name('dysa.auth.demo');
+    Route::post('/auth/logout', [AuthController::class, 'logout'])->name('dysa.auth.logout');
 });

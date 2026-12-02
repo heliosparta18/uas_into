@@ -13,6 +13,7 @@
                 @include('partials.views.search-results')
                 @include('partials.views.playlist-detail')
                 @include('partials.views.artist-detail')
+                @include('partials.views.album-detail')
                 @include('partials.views.profile')
             </main>
 
@@ -20,7 +21,15 @@
         </div>
 
         @include('components.player-bar')
+
+        <nav class="glass-panel mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Navigasi Mobile">
+            <button type="button" class="mobile-nav-btn" data-mobile-nav="home">Home</button>
+            <button type="button" class="mobile-nav-btn" data-mobile-nav="library">Koleksi</button>
+            <button type="button" class="mobile-nav-btn is-active" data-mobile-nav="lyrics">Lirik</button>
+            <button type="button" class="mobile-nav-btn" data-mobile-nav="soundlab">Sound Lab</button>
+        </nav>
     </div>
 
+    <div class="mobile-drawer-backdrop" id="mobile-drawer-backdrop"></div>
     @include('components.modals')
 @endsection

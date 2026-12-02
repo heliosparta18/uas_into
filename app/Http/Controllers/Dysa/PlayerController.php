@@ -55,6 +55,15 @@ class PlayerController extends Controller
         $artists = Artist::query()->orderBy('name')->get();
         $playlists = Playlist::query()
             ->with(['songs' => fn ($q) => $q->orderBy('playlist_song.position')])
+            ->when($user, function ($q) use ($user, $shareToken): void {
+                $q->where(function ($sub) use ($user, $shareToken): void {
+                    $sub->where('user_id', $user->id)
+                        ->orWhereNull('user_id');
+                    if ($shareToken) {
+                        $sub->orWhere('share_token', $shareToken);
+                    }
+                });
+            })
             ->orderByRaw('pinned_order IS NULL, pinned_order ASC, id DESC')
             ->get()
             ->map(fn (Playlist $p): array => [
@@ -103,6 +112,7 @@ class PlayerController extends Controller
                 'histories' => $histories,
                 'stats' => $stats,
                 'shareToken' => $shareToken,
+                'isAuthenticated' => $request->user() !== null,
                 'user' => [
                     'id' => $user?->id,
                     'name' => $user?->name ?? 'DYSA Listener',
