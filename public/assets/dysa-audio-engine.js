@@ -42,9 +42,9 @@
         songs: Array.isArray(boot.songs) ? boot.songs : [],
         playlists: Array.isArray(boot.playlists) ? boot.playlists : [],
         artists: Array.isArray(boot.artists) ? boot.artists : [],
-        likedIds: new Set(Array.isArray(boot.likedIds) ? boot.likedIds.map(Number) : []),
-        profile: boot.profile || { name: 'Pendengar DYSA', bio: '' },
-        history: Array.isArray(boot.history) ? boot.history : [],
+        likedIds: new Set(Array.isArray(boot.likedSongIds) ? boot.likedSongIds.map(Number) : (Array.isArray(boot.likedIds) ? boot.likedIds.map(Number) : [])),
+        profile: boot.user || boot.profile || { name: 'DYSA Listener', bio: '' },
+        history: Array.isArray(boot.histories) ? boot.histories : (Array.isArray(boot.history) ? boot.history : []),
         stats: boot.stats || { total_minutes: 0, total_plays: 0, liked_count: 0 },
 
         currentSongId: null,
@@ -299,70 +299,74 @@
 
     function ensureAudioGraph() {
         if (dsp.initialized) {
-            if (dsp.ctx.state === 'suspended') {
+            if (dsp.ctx && dsp.ctx.state === 'suspended') {
                 dsp.ctx.resume().catch(() => {});
             }
             return;
         }
 
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) {
-            return;
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) {
+                return;
+            }
+
+            const ctx = new AudioCtx();
+            dsp.ctx = ctx;
+
+            const srcA = ctx.createMediaElementSource(dom.deckA);
+            const srcB = ctx.createMediaElementSource(dom.deckB);
+            const inputBus = ctx.createGain();
+            srcA.connect(inputBus);
+            srcB.connect(inputBus);
+
+            let chainHead = inputBus;
+            dsp.eqFilters = EQ_FREQS.map((freq) => {
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'peaking';
+                filter.frequency.value = freq;
+                filter.Q.value = 1.1;
+                filter.gain.value = 0;
+                chainHead.connect(filter);
+                chainHead = filter;
+                return filter;
+            });
+
+            dsp.karaokeNotch = ctx.createBiquadFilter();
+            dsp.karaokeNotch.type = 'peaking';
+            dsp.karaokeNotch.frequency.value = 1250;
+            dsp.karaokeNotch.Q.value = 0.7;
+            dsp.karaokeNotch.gain.value = 0;
+            chainHead.connect(dsp.karaokeNotch);
+
+            dsp.panner = ctx.createStereoPanner();
+            dsp.panner.pan.value = 0;
+            dsp.karaokeNotch.connect(dsp.panner);
+
+            dsp.dryGain = ctx.createGain();
+            dsp.dryGain.gain.value = 1;
+            dsp.wetGain = ctx.createGain();
+            dsp.wetGain.gain.value = state.reverbWet;
+
+            dsp.convolver = ctx.createConvolver();
+            dsp.convolver.buffer = buildImpulseResponse(ctx, state.reverbRoom, 2.5);
+
+            dsp.analyser = ctx.createAnalyser();
+            dsp.analyser.fftSize = 64;
+
+            dsp.panner.connect(dsp.dryGain);
+            dsp.panner.connect(dsp.convolver);
+            dsp.convolver.connect(dsp.wetGain);
+
+            dsp.dryGain.connect(dsp.analyser);
+            dsp.wetGain.connect(dsp.analyser);
+            dsp.analyser.connect(ctx.destination);
+
+            initAmbientLayers(ctx);
+            dsp.initialized = true;
+        } catch {
+            dsp.initialized = false;
         }
-
-        const ctx = new AudioCtx();
-        dsp.ctx = ctx;
-
-        const srcA = ctx.createMediaElementSource(dom.deckA);
-        const srcB = ctx.createMediaElementSource(dom.deckB);
-        const inputBus = ctx.createGain();
-        srcA.connect(inputBus);
-        srcB.connect(inputBus);
-
-        let chainHead = inputBus;
-        dsp.eqFilters = EQ_FREQS.map((freq) => {
-            const filter = ctx.createBiquadFilter();
-            filter.type = 'peaking';
-            filter.frequency.value = freq;
-            filter.Q.value = 1.1;
-            filter.gain.value = 0;
-            chainHead.connect(filter);
-            chainHead = filter;
-            return filter;
-        });
-
-        dsp.karaokeNotch = ctx.createBiquadFilter();
-        dsp.karaokeNotch.type = 'peaking';
-        dsp.karaokeNotch.frequency.value = 1250;
-        dsp.karaokeNotch.Q.value = 0.7;
-        dsp.karaokeNotch.gain.value = 0;
-        chainHead.connect(dsp.karaokeNotch);
-
-        dsp.panner = ctx.createStereoPanner();
-        dsp.panner.pan.value = 0;
-        dsp.karaokeNotch.connect(dsp.panner);
-
-        dsp.dryGain = ctx.createGain();
-        dsp.dryGain.gain.value = 1;
-        dsp.wetGain = ctx.createGain();
-        dsp.wetGain.gain.value = state.reverbWet;
-
-        dsp.convolver = ctx.createConvolver();
-        dsp.convolver.buffer = buildImpulseResponse(ctx, state.reverbRoom, 2.5);
-
-        dsp.analyser = ctx.createAnalyser();
-        dsp.analyser.fftSize = 64;
-
-        dsp.panner.connect(dsp.dryGain);
-        dsp.panner.connect(dsp.convolver);
-        dsp.convolver.connect(dsp.wetGain);
-
-        dsp.dryGain.connect(dsp.analyser);
-        dsp.wetGain.connect(dsp.analyser);
-        dsp.analyser.connect(ctx.destination);
-
-        initAmbientLayers(ctx);
-        dsp.initialized = true;
     }
 
     function applyDspState() {
@@ -658,7 +662,11 @@
         }
 
         state.currentSongId = Number(song.id);
-        nextDeck.src = song.audio_url;
+        const audioSrc = song.file_url || song.audio_url || '';
+        if (audioSrc) {
+            nextDeck.src = audioSrc;
+            nextDeck.load();
+        }
         nextDeck.playbackRate = state.speed;
         if ('preservesPitch' in nextDeck) {
             nextDeck.preservesPitch = state.preservesPitch;
