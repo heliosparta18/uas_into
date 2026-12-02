@@ -216,33 +216,30 @@
             gap: 8px;
         }
 
-        /* Dynamic Segmented Liquid Glass Switch (Semua Lagu + created playlists in real-time) */
+        /* Single-row horizontal scrollable Segmented Liquid Glass Bar */
+        .view-bar-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
         .view-segmented {
             position: relative;
+            flex: 1;
+            min-width: 0;
             display: flex;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
+            align-items: center;
             gap: 4px;
             padding: 4px;
-            border-radius: 22px;
+            border-radius: 9999px;
+            overflow-x: auto;
+            scrollbar-width: none;
             background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%);
             border: 1.5px solid rgba(255, 255, 255, 0.68);
         }
 
-        .view-slider {
-            position: absolute;
-            top: 4px;
-            left: 0;
-            border-radius: 9999px;
-            pointer-events: none;
-            z-index: 0;
-            background: linear-gradient(145deg, rgba(255, 255, 255, 0.64) 0%, rgba(255, 255, 255, 0.28) 100%);
-            border: 1px solid rgba(255, 255, 255, 0.92);
-            box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.95), 0 6px 14px -6px rgba(17, 19, 21, 0.22);
-            transition:
-                transform 420ms cubic-bezier(0.22, 1.24, 0.36, 1),
-                width 420ms cubic-bezier(0.22, 1.24, 0.36, 1),
-                height 420ms cubic-bezier(0.22, 1.24, 0.36, 1);
-        }
+        .view-segmented::-webkit-scrollbar { display: none; }
 
         .view-tab-wrap {
             position: relative;
@@ -250,6 +247,7 @@
             display: inline-flex;
             align-items: center;
             gap: 2px;
+            flex-shrink: 0;
         }
 
         .view-tab {
@@ -264,6 +262,7 @@
             font-weight: 700;
             color: var(--text-primary);
             cursor: pointer;
+            white-space: nowrap;
         }
 
         .rec-check-row {
@@ -479,19 +478,35 @@
             gap: 4px;
         }
 
-        .main-stage {
-            padding: 24px 26px;
-            display: grid;
-            grid-template-columns: 230px minmax(0, 1fr);
-            gap: 24px;
-            align-items: center;
+        .view-slider {
+            position: absolute;
+            top: 4px;
+            left: 0;
+            border-radius: 9999px;
+            pointer-events: none;
+            z-index: 0;
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.64) 0%, rgba(255, 255, 255, 0.28) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.92);
+            box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.95), 0 6px 14px -6px rgba(17, 19, 21, 0.22);
+            transition:
+                transform 420ms cubic-bezier(0.22, 1.24, 0.36, 1),
+                width 420ms cubic-bezier(0.22, 1.24, 0.36, 1),
+                height 420ms cubic-bezier(0.22, 1.24, 0.36, 1);
         }
 
-        .hero-cover-wrap { display: flex; flex-direction: column; gap: 12px; }
+        .main-stage {
+            padding: 26px 28px;
+            display: grid;
+            grid-template-columns: 230px minmax(0, 1fr);
+            gap: 26px;
+            align-items: stretch;
+        }
+
+        .hero-cover-wrap { display: flex; flex-direction: column; justify-content: center; gap: 12px; }
         .hero-cover { width: 230px; height: 230px; border-radius: 16px; }
         .hero-title {
             margin: 0;
-            font-size: 1.3rem;
+            font-size: 1.35rem;
             font-weight: 700;
             line-height: 1.25;
             text-shadow: 0 1px 12px rgba(255, 255, 255, 0.85);
@@ -504,30 +519,30 @@
         }
 
         .lyrics-stage {
-            height: 310px;
+            height: clamp(380px, 56vh, 560px);
             overflow: hidden;
-            padding: 18px 20px;
+            padding: 26px 28px;
             border-radius: 22px;
             background: linear-gradient(145deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.08) 100%);
             border: 1px solid rgba(255, 255, 255, 0.62);
-            -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
-            mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+            -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+            mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
         }
 
         .lyrics-track {
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 16px;
             transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
             will-change: transform;
         }
 
         .lyric-line {
-            font-size: 1.02rem;
+            font-size: 1.24rem;
             font-weight: 500;
             color: var(--text-secondary);
-            opacity: 0.5;
-            line-height: 1.4;
+            opacity: 0.48;
+            line-height: 1.42;
             transform-origin: left center;
             transform: scale(0.96);
             text-shadow: 0 1px 10px rgba(255, 255, 255, 0.8);
@@ -535,7 +550,7 @@
         }
 
         .lyric-line.is-active {
-            font-size: 1.22rem;
+            font-size: 1.56rem;
             font-weight: 700;
             color: var(--text-primary);
             opacity: 1;
@@ -731,8 +746,11 @@
                     <button type="button" class="mini-btn" id="open-create-playlist-btn">+ Buat Playlist</button>
                 </div>
 
-                <div class="view-segmented" id="view-segmented" role="tablist" aria-label="Pilih tampilan daftar">
-                    <div class="view-slider" id="view-slider" aria-hidden="true"></div>
+                <div class="view-bar-wrap">
+                    <button type="button" class="mini-btn" id="back-to-all-btn" title="Kembali ke Semua Lagu" style="display:none;">&larr;</button>
+                    <div class="view-segmented" id="view-segmented" role="tablist" aria-label="Pilih tampilan daftar">
+                        <div class="view-slider" id="view-slider" aria-hidden="true"></div>
+                    </div>
                 </div>
 
                 <h2 class="section-heading" id="active-playlist-heading">Daftar Lagu</h2>
@@ -973,6 +991,7 @@
 
             const bgLayer = document.getElementById('bg-3d-layer');
             const openCreatePlaylistBtn = document.getElementById('open-create-playlist-btn');
+            const backToAllBtn = document.getElementById('back-to-all-btn');
             const viewSegmented = document.getElementById('view-segmented');
             const viewSlider = document.getElementById('view-slider');
             const activePlaylistHeading = document.getElementById('active-playlist-heading');
@@ -1191,13 +1210,16 @@
                 if (!activeWrap) { return; }
                 viewSlider.style.width = activeWrap.offsetWidth + 'px';
                 viewSlider.style.height = activeWrap.offsetHeight + 'px';
-                viewSlider.style.transform = 'translate3d(' + activeWrap.offsetLeft + 'px, ' + (activeWrap.offsetTop - 4) + 'px, 0)';
+                viewSlider.style.transform = 'translate3d(' + activeWrap.offsetLeft + 'px, 0, 0)';
+                activeWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
             }
 
             function selectPlaylistView(id) {
                 activePlaylistId = id;
+                backToAllBtn.style.display = id === 'all' ? 'none' : 'inline-flex';
                 if (id === 'all') {
                     activePlaylistHeading.textContent = 'Daftar Lagu';
+                    viewSegmented.scrollTo({ left: 0, behavior: 'smooth' });
                 } else {
                     const pl = customPlaylists.find(function (p) { return p.id === id; });
                     activePlaylistHeading.textContent = pl ? ('Playlist: ' + pl.name) : 'Daftar Lagu';
@@ -1362,7 +1384,7 @@
                 const activeEl = lyricEls[activeIdx];
                 if (activeEl) {
                     activeEl.classList.add('is-active');
-                    const offset = Math.max(0, activeEl.offsetTop - 90);
+                    const offset = Math.max(0, activeEl.offsetTop - 150);
                     lyricsTrack.style.transform = 'translate3d(0, -' + offset + 'px, 0)';
                 }
             }
@@ -1406,6 +1428,7 @@
             }
 
             openCreatePlaylistBtn.addEventListener('click', showCreatePlaylistModal);
+            backToAllBtn.addEventListener('click', function () { selectPlaylistView('all'); });
 
             searchInput.addEventListener('input', renderTrackList);
             heroArtistBtn.addEventListener('click', function () { showArtistModal(tracks[currentTrackIndex].artist); });
