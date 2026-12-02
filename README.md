@@ -323,22 +323,24 @@ Selain menyediakan endpoint RESTful API di bawah prefix `/api/*`, aplikasi ini j
 ### D. Perombakan Tampilan Profesional — DYSA (Dynamic Yield Streaming Audio)
 
 > **Catatan & Permohonan Maaf kepada Pak Ripaldi:**
-> Perombakan antarmuka dan sistem ini dilakukan secara profesional untuk memenuhi kebutuhan **UTS**. Apabila versi web sebelumnya sempat sudah dinilai, saya memohon maaf sebesar-besarnya atas keterlambatan pembaruan ini, dan menyampaikan bahwa versi web terbaru (**DYSA — Dynamic Yield Streaming Audio**) yang jauh lebih lengkap, fungsional, dan terstruktur kini telah tersedia pada repository ini.
+> Perombakan antarmuka dan sistem ini dilakukan secara profesional untuk memenuhi kebutuhan **UAS**. Apabila versi web sebelumnya sempat sudah dinilai, saya memohon maaf sebesar-besarnya atas keterlambatan pembaruan ini, dan menyampaikan bahwa versi web terbaru (**DYSA — Dynamic Yield Streaming Audio**) yang jauh lebih lengkap, fungsional, dan terstruktur kini telah tersedia pada repository ini.
 
 #### 1. Tampilan Now Playing, Lirik Sinkronisasi 60fps & Kartu Tentang Artis
+
 ![DYSA Now Playing & Lirik Sinkronisasi](docs/screenshots/dysa-now-playing.jpg)
 
 #### 2. Tampilan Beranda (Smart Mixes, Mosaic Cover & Trending Hits)
+
 ![DYSA Beranda & Smart Mixes](docs/screenshots/dysa-home.jpg)
 
 #### 3. Tampilan Profil, Statistik Mendengarkan & Daftar Artis Terpadu
+
 ![DYSA Profil & Statistik Mendengarkan](docs/screenshots/dysa-profile.jpg)
 
 **Alasan & Peningkatan Utama pada Versi Profesional:**
 
-- **Estetika _Monochrome Smoked Glass_:** Seluruh panel dirombak menjadi kaca monokrom gelap (`rgba(18, 20, 24, 0.58)` dengan `backdrop-filter: blur(20px)` dan border tipis `1px solid rgba(255, 255, 255, 0.12)`) di atas *wallpaper* asli `hero-bg.jpg` agar teks tajam, bersih, dan nyaman dipandang.
-- **Full-Track Audio Streaming & HTTP 206 Byte-Range:** Mendukung pemutaran lagu penuh (bukan preview 30 detik) melalui `FullTrackResolverService` dan `StreamController` (`/stream/proxy/{song}`) dengan `Accept-Ranges: bytes` untuk *seeking* instan.
-- **Web Audio DSP (*DYSA Sound Lab*) & Document PiP:** Dilengkapi 10-Band Equalizer, preset *Slowed + Reverb*, *Nightcore*, *8D Spatial Audio*, *Karaoke*, generator suara ambient prosedural (*Rain*, *Vinyl Crackle*, *Lo-Fi*), serta mini-player *Picture-in-Picture*.
+- **Estetika _Monochrome Smoked Glass_:** Seluruh panel dirombak menjadi kaca monokrom gelap (`rgba(18, 20, 24, 0.58)` dengan `backdrop-filter: blur(20px)` dan border tipis `1px solid rgba(255, 255, 255, 0.12)`) di atas _wallpaper_ asli `hero-bg.jpg` agar teks tajam, bersih, dan nyaman dipandang.
+- **Full-Track Audio Streaming & HTTP 206 Byte-Range:** Mendukung pemutaran lagu penuh (bukan preview 30 detik) melalui `FullTrackResolverService` dan `StreamController` (`/stream/proxy/{song}`) dengan `Accept-Ranges: bytes` untuk _seeking_ instan.
+- **Web Audio DSP (_DYSA Sound Lab_) & Document PiP:** Dilengkapi 10-Band Equalizer, preset _Slowed + Reverb_, _Nightcore_, _8D Spatial Audio_, _Karaoke_, generator suara ambient prosedural (_Rain_, _Vinyl Crackle_, _Lo-Fi_), serta mini-player _Picture-in-Picture_.
 - **Lirik `.lrc` Presisi 60fps & Auto-Fetch Profil Artis:** Sinkronisasi lirik berbasis `requestAnimationFrame` dengan `Sync Offset`, modal **Ganti Sumber Lirik**, **Share Quote** PNG, serta pengambilan biografi dan foto HD artis otomatis dari Wikipedia & Deezer (`php artisan dysa:sync-artists`).
-- **Sistem Multi-User & Manajemen Playlist Lengkap:** Mendukung Register, Login, Akun Demo, Logout, isolasi data per pengguna, *drag-and-drop reorder* urutan lagu, *share token* playlist, tampilan detail album, dan *mobile bottom navigation drawer*.
-
+- **Sistem Multi-User & Manajemen Playlist Lengkap:** Mendukung Register, Login, Akun Demo, Logout, isolasi data per pengguna, _drag-and-drop reorder_ urutan lagu, _share token_ playlist, tampilan detail album, dan _mobile bottom navigation drawer_.
