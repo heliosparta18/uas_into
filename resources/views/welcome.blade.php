@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>UAS Interoperabilitas - Liquid Glass Player</title>
+    <title>DYSA - Dynamic Yield Streaming Audio</title>
     <style>
         *, *::before, *::after { box-sizing: border-box; }
 
@@ -139,11 +139,21 @@
         }
 
         .brand {
-            font-size: 1.05rem;
-            font-weight: 700;
+            display: inline-flex;
+            align-items: baseline;
+            gap: 8px;
+            font-size: 1.15rem;
+            font-weight: 800;
             letter-spacing: -0.02em;
             text-shadow: 0 1px 10px rgba(255, 255, 255, 0.85);
             white-space: nowrap;
+        }
+
+        .brand-sub {
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            letter-spacing: 0;
         }
 
         .glass-input {
@@ -731,7 +741,7 @@
 
     <div class="app-shell" id="app-shell">
         <header class="glass-panel topbar">
-            <div class="brand">UAS Interoperabilitas</div>
+            <div class="brand">DYSA <span class="brand-sub">Dynamic Yield Streaming Audio</span></div>
             <input type="search" class="glass-input search-input" id="search-input" placeholder="Cari lagu atau artis..." aria-label="Cari lagu atau artis">
             <div class="status-pill">
                 <span class="status-dot" aria-hidden="true"></span>
