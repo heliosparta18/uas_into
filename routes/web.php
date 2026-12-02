@@ -16,6 +16,7 @@ Route::prefix('dysa')->group(function (): void {
     Route::get('/search', [SearchController::class, 'index'])->name('dysa.search');
     Route::get('/catalog/trending', [PlayerController::class, 'trending'])->name('dysa.catalog.trending');
     Route::get('/lyrics/fetch', [PlayerController::class, 'fetchOnlineLyrics'])->name('dysa.lyrics.fetch');
+    Route::get('/artist/info', [PlayerController::class, 'artistInfo'])->name('dysa.artist.info');
 
     Route::post('/songs/on-demand', [PlayerController::class, 'storeOnDemand'])->name('dysa.songs.on-demand');
     Route::post('/songs/upload', [PlayerController::class, 'uploadSong'])->name('dysa.songs.upload');

@@ -107,3 +107,32 @@ test('stream proxy endpoint supports http 206 byte range requests on local songs
         ->assertHeader('Accept-Ranges', 'bytes')
         ->assertHeader('Access-Control-Allow-Origin', '*');
 });
+
+test('artist info endpoint fetches wikipedia bio and deezer profile', function (): void {
+    Http::fake([
+        'https://id.wikipedia.org/w/api.php*' => Http::response(['query' => ['search' => []]]),
+        'https://en.wikipedia.org/w/api.php*' => Http::response([
+            'query' => ['search' => [['title' => 'Bleachers (band)']]],
+        ]),
+        'https://en.wikipedia.org/api/rest_v1/page/summary/*' => Http::response([
+            'type' => 'standard',
+            'extract' => 'Bleachers is an American indie pop act from New Jersey formed by Jack Antonoff.',
+            'description' => 'American indie pop band',
+            'originalimage' => ['source' => 'https://example.com/bleachers.jpg'],
+        ]),
+        'https://api.deezer.com/search/artist*' => Http::response([
+            'data' => [['picture_xl' => 'https://example.com/deezer-bleachers.jpg', 'nb_fan' => 420000]],
+        ]),
+        'https://itunes.apple.com/search*' => Http::response([
+            'results' => [['primaryGenreName' => 'Indie Pop']],
+        ]),
+        '*' => Http::response('', 404),
+    ]);
+
+    $response = $this->getJson('/dysa/artist/info?name=Bleachers');
+
+    $response->assertOk()
+        ->assertJsonPath('artist.name', 'Bleachers')
+        ->assertJsonPath('artist.genre', 'Indie Pop')
+        ->assertJsonPath('artist.origin', 'New Jersey, AS');
+});

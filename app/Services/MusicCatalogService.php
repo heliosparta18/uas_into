@@ -13,6 +13,7 @@ class MusicCatalogService
 {
     public function __construct(
         private readonly MetadataFetcherService $metadataFetcher,
+        private readonly ArtistInfoService $artistInfo,
     ) {}
 
     /**
@@ -183,7 +184,7 @@ class MusicCatalogService
             ],
         );
 
-        return Song::create([
+        $song = Song::create([
             'slug' => $slug,
             'title' => $title,
             'artist_name' => $artist,
@@ -199,6 +200,10 @@ class MusicCatalogService
             'play_count' => 0,
             'bpm' => 112,
         ]);
+
+        $this->artistInfo->fetchAndCacheArtistProfile($artist);
+
+        return $song;
     }
 
     /**

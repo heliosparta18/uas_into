@@ -15,9 +15,18 @@
         <div id="right-lyrics-preview" style="font-size:0.84rem;">Memuat...</div>
     </div>
 
-    <div class="right-subcard">
+    <div class="right-subcard artist-spotlight-card">
         <div class="section-heading" style="margin-bottom:6px;">Tentang Artis</div>
-        <div id="right-artist-bio" style="font-size:0.78rem;color:var(--text-secondary);">-</div>
+        <div class="artist-card-hero">
+            <img id="right-artist-photo" src="" alt="Foto artis">
+            <div class="artist-card-overlay">
+                <div class="artist-card-name" id="right-artist-name">-</div>
+                <div class="artist-card-listeners" id="right-artist-listeners">-</div>
+            </div>
+        </div>
+        <div class="artist-tag-row" id="right-artist-tags"></div>
+        <div id="right-artist-bio" style="font-size:0.78rem;line-height:1.45;color:var(--text-secondary);">-</div>
+        <button type="button" class="mini-btn" id="right-open-artist-btn" style="justify-content:center;width:100%;">Lihat Profil Artis</button>
     </div>
 
     <div class="right-subcard">

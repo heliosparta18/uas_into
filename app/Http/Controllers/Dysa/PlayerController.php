@@ -9,6 +9,7 @@ use App\Models\PlayHistory;
 use App\Models\Playlist;
 use App\Models\Song;
 use App\Models\User;
+use App\Services\ArtistInfoService;
 use App\Services\AudioUploadService;
 use App\Services\MetadataFetcherService;
 use App\Services\MusicCatalogService;
@@ -223,6 +224,18 @@ class PlayerController extends Controller
         $artist->save();
 
         return response()->json(['is_followed' => $artist->is_followed, 'artist' => $artist]);
+    }
+
+    public function artistInfo(Request $request, ArtistInfoService $artistInfo): JsonResponse
+    {
+        $name = trim($request->string('name')->toString());
+        if ($name === '') {
+            return response()->json(['artist' => null], 422);
+        }
+
+        $artist = $artistInfo->fetchAndCacheArtistProfile($name);
+
+        return response()->json(['artist' => $artist]);
     }
 
     public function trending(MusicCatalogService $catalog): JsonResponse

@@ -124,6 +124,11 @@
         rightArtist: document.getElementById('right-artist'),
         rightLyricsPreview: document.getElementById('right-lyrics-preview'),
         rightArtistBio: document.getElementById('right-artist-bio'),
+        rightArtistPhoto: document.getElementById('right-artist-photo'),
+        rightArtistName: document.getElementById('right-artist-name'),
+        rightArtistListeners: document.getElementById('right-artist-listeners'),
+        rightArtistTags: document.getElementById('right-artist-tags'),
+        rightOpenArtistBtn: document.getElementById('right-open-artist-btn'),
         rightNextQueue: document.getElementById('right-next-queue'),
         rightToggleBtn: document.getElementById('right-toggle-btn'),
         cinemaBtn: document.getElementById('cinema-btn'),
@@ -150,8 +155,14 @@
 
         playlistDetailHeader: document.getElementById('playlist-detail-header'),
         playlistDetailTracks: document.getElementById('playlist-detail-tracks'),
-        artistDetailHeader: document.getElementById('artist-detail-header'),
-        artistDetailTracks: document.getElementById('artist-detail-tracks'),
+        artistDetailCover: document.getElementById('artist-detail-cover'),
+        artistDetailName: document.getElementById('artist-detail-name'),
+        artistDetailMeta: document.getElementById('artist-detail-meta'),
+        artistDetailBio: document.getElementById('artist-detail-bio'),
+        artistTracksList: document.getElementById('artist-tracks-list'),
+        artistAlbumsGrid: document.getElementById('artist-albums-grid'),
+        artistPlayBtn: document.getElementById('artist-play-btn'),
+        artistFollowBtn: document.getElementById('artist-follow-btn'),
 
         queueDrawer: document.getElementById('queue-drawer'),
         queueOpenBtn: document.getElementById('queue-open-btn'),
@@ -958,6 +969,35 @@
         }
     }
 
+    function conciseBio(raw, maxSentences = 3) {
+        if (!raw) return 'Memuat biografi artis...';
+        const sentences = String(raw).replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]+/g);
+        if (!sentences || sentences.length === 0) return String(raw).slice(0, 220);
+        return sentences.slice(0, maxSentences).join(' ').trim();
+    }
+
+    function renderRightArtistCard(song, artist) {
+        const photo = safeCover(artist?.avatar_url || song?.cover_url);
+        if (dom.rightArtistPhoto) {
+            dom.rightArtistPhoto.src = photo;
+            dom.rightArtistPhoto.onerror = () => { dom.rightArtistPhoto.src = FALLBACK_COVER; };
+        }
+        if (dom.rightArtistName) dom.rightArtistName.textContent = artist?.name || song?.artist_name || '-';
+        if (dom.rightArtistListeners) {
+            const count = Number(artist?.monthly_listeners || 0);
+            dom.rightArtistListeners.textContent = count > 0
+                ? `${count.toLocaleString('id-ID')} pendengar bulanan`
+                : 'Artis DYSA';
+        }
+        if (dom.rightArtistTags) {
+            const tags = [artist?.genre || song?.genre, artist?.origin].filter(Boolean);
+            dom.rightArtistTags.innerHTML = tags.map((t) => `<span class="artist-tag-pill">${esc(t)}</span>`).join('');
+        }
+        if (dom.rightArtistBio) {
+            dom.rightArtistBio.textContent = conciseBio(artist?.bio || `${song?.artist_name} — ${song?.genre || 'Music'}`);
+        }
+    }
+
     function updateNowPlayingUI(song) {
         const cover = safeCover(song.cover_url);
         [dom.playerCover, dom.heroCover, dom.rightCover].forEach((img) => {
@@ -973,9 +1013,23 @@
         if (dom.rightArtist) dom.rightArtist.textContent = `${song.artist_name} · ${song.album_name || 'Single'}`;
 
         const artist = state.artists.find((a) => a.name.toLowerCase() === String(song.artist_name).toLowerCase());
-        if (dom.rightArtistBio) {
-            dom.rightArtistBio.textContent = artist?.bio || `${song.artist_name} — ${song.genre || 'Music'}`;
+        renderRightArtistCard(song, artist);
+
+        if (!artist || !artist.bio || artist.bio.includes('katalog DYSA') || artist.bio.includes('katalog streaming DYSA')) {
+            apiFetch(`/dysa/artist/info?name=${encodeURIComponent(song.artist_name)}`)
+                .then((res) => {
+                    if (res.artist) {
+                        const idx = state.artists.findIndex((a) => a.name.toLowerCase() === res.artist.name.toLowerCase());
+                        if (idx >= 0) state.artists[idx] = res.artist;
+                        else state.artists.push(res.artist);
+                        if (getSongById(state.currentSongId)?.artist_name === song.artist_name) {
+                            renderRightArtistCard(song, res.artist);
+                        }
+                    }
+                })
+                .catch(() => {});
         }
+
         updateLikeUI();
     }
 
@@ -1227,35 +1281,47 @@
     }
 
     function openArtistDetail(artistName) {
-        const artist = state.artists.find((a) => a.name.toLowerCase() === String(artistName).toLowerCase()) || {
+        let artist = state.artists.find((a) => a.name.toLowerCase() === String(artistName).toLowerCase()) || {
             name: artistName,
-            bio: 'Artis di katalog DYSA',
-            monthly_listeners: 120000,
+            bio: 'Memuat biografi artis...',
+            monthly_listeners: 185000,
         };
         const songs = state.songs.filter((s) => s.artist_name.toLowerCase() === String(artistName).toLowerCase());
         state.selectedArtistName = artist.name;
 
-        if (dom.artistDetailHeader) {
-            dom.artistDetailHeader.innerHTML = `
-                <div class="detail-hero">
-                    <img class="detail-cover is-round" src="${esc(safeCover(artist.avatar_url || songs[0]?.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
-                    <div class="detail-info">
-                        <div class="detail-kicker">Artis Terverifikasi</div>
-                        <h1 class="detail-title">${esc(artist.name)}</h1>
-                        <div class="detail-sub">${Number(artist.monthly_listeners || 0).toLocaleString('id-ID')} pendengar bulanan · ${esc(artist.bio || '')}</div>
-                        <div class="detail-actions">
-                            <button type="button" class="btn-primary-mono" id="artist-play-all-btn">${SVG.play} Putar Top Tracks</button>
-                        </div>
-                    </div>
-                </div>
-            `;
-            document.getElementById('artist-play-all-btn')?.addEventListener('click', () => {
+        const renderDetail = (art) => {
+            if (dom.artistDetailCover) {
+                dom.artistDetailCover.src = safeCover(art.avatar_url || songs[0]?.cover_url);
+                dom.artistDetailCover.onerror = () => { dom.artistDetailCover.src = FALLBACK_COVER; };
+            }
+            if (dom.artistDetailName) dom.artistDetailName.textContent = art.name;
+            if (dom.artistDetailMeta) {
+                const listeners = Number(art.monthly_listeners || 0).toLocaleString('id-ID');
+                dom.artistDetailMeta.textContent = [
+                    `${listeners} pendengar bulanan`,
+                    art.genre,
+                    art.origin,
+                ].filter(Boolean).join(' · ');
+            }
+            if (dom.artistDetailBio) {
+                dom.artistDetailBio.textContent = art.bio || 'Belum ada biografi.';
+            }
+            if (dom.artistFollowBtn) {
+                dom.artistFollowBtn.textContent = art.is_followed ? 'Mengikuti' : 'Ikuti';
+                dom.artistFollowBtn.classList.toggle('is-active', Boolean(art.is_followed));
+            }
+        };
+
+        renderDetail(artist);
+
+        if (dom.artistPlayBtn) {
+            dom.artistPlayBtn.onclick = () => {
                 if (songs.length) loadSong(songs[0].id, true);
-            });
+            };
         }
 
-        if (dom.artistDetailTracks) {
-            dom.artistDetailTracks.innerHTML = `<div class="track-table">${songs.map((s, idx) => `
+        if (dom.artistTracksList) {
+            dom.artistTracksList.innerHTML = songs.map((s, idx) => `
                 <div class="track-row ${Number(s.id) === state.currentSongId ? 'is-active' : ''}" data-song-id="${s.id}">
                     <span class="track-num">${idx + 1}</span>
                     <div class="track-main">
@@ -1269,9 +1335,43 @@
                     <div class="track-duration">${formatTime(s.duration)}</div>
                     <span></span>
                 </div>
-            `).join('')}</div>`;
+            `).join('');
         }
+
+        if (dom.artistAlbumsGrid) {
+            const albums = new Map();
+            songs.forEach((s) => {
+                const key = s.album_name || 'Single';
+                if (!albums.has(key)) albums.set(key, s);
+            });
+            dom.artistAlbumsGrid.innerHTML = Array.from(albums.entries()).map(([albumName, s]) => `
+                <button type="button" class="media-card" data-song-id="${s.id}">
+                    <div class="media-card-cover-wrap">
+                        <img src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
+                        <span class="media-card-play">${SVG.play}</span>
+                    </div>
+                    <div class="media-card-title">${esc(albumName)}</div>
+                    <div class="media-card-sub">${esc(s.release_year || '')}</div>
+                </button>
+            `).join('');
+        }
+
         setView('artist-detail');
+
+        if (!artist.id || !artist.bio || artist.bio.includes('katalog')) {
+            apiFetch(`/dysa/artist/info?name=${encodeURIComponent(artistName)}`)
+                .then((res) => {
+                    if (res.artist) {
+                        const idx = state.artists.findIndex((a) => a.name.toLowerCase() === res.artist.name.toLowerCase());
+                        if (idx >= 0) state.artists[idx] = res.artist;
+                        else state.artists.push(res.artist);
+                        if (state.selectedArtistName === res.artist.name) {
+                            renderDetail(res.artist);
+                        }
+                    }
+                })
+                .catch(() => {});
+        }
     }
 
     function renderQueueDrawer() {
@@ -1914,6 +2014,10 @@
             if (s) openArtistDetail(s.artist_name);
         });
         dom.heroArtistBtn?.addEventListener('click', () => {
+            const s = getSongById(state.currentSongId);
+            if (s) openArtistDetail(s.artist_name);
+        });
+        dom.rightOpenArtistBtn?.addEventListener('click', () => {
             const s = getSongById(state.currentSongId);
             if (s) openArtistDetail(s.artist_name);
         });
