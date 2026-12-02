@@ -6,6 +6,7 @@ use App\Models\Song;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Throwable;
 
 class FullTrackResolverService
@@ -109,22 +110,35 @@ class FullTrackResolverService
 
         try {
             Storage::disk('public')->makeDirectory('songs');
+            $tmpDir = storage_path('app/tmp');
+            if (! is_dir($tmpDir)) {
+                mkdir($tmpDir, 0775, true);
+            }
+
             $outputTemplate = Storage::disk('public')->path("songs/{$song->slug}.%(ext)s");
             $query = trim("{$song->artist_name} - {$song->title} official audio");
 
-            $result = Process::timeout(120)->run([
-                $bin,
-                '--no-playlist',
-                '--no-part',
-                '--no-check-certificates',
-                '--extractor-args',
-                'youtube:player_client=android,web',
-                '-f',
-                'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio',
-                '-o',
-                $outputTemplate,
-                "ytsearch1:{$query}",
-            ]);
+            $result = Process::timeout(120)
+                ->env([
+                    'TEMP' => $tmpDir,
+                    'TMP' => $tmpDir,
+                    'TMPDIR' => $tmpDir,
+                    'SYSTEMROOT' => getenv('SYSTEMROOT') ?: 'C:\\Windows',
+                    'PATH' => getenv('PATH') ?: 'C:\\Windows\\System32;C:\\Windows',
+                    'USERPROFILE' => getenv('USERPROFILE') ?: $tmpDir,
+                ])
+                ->run([
+                    $bin,
+                    '--no-playlist',
+                    '--no-part',
+                    '--no-check-certificates',
+                    '--geo-bypass',
+                    '-f',
+                    'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio',
+                    '-o',
+                    $outputTemplate,
+                    "ytsearch1:{$query}",
+                ]);
 
             if (! $result->successful()) {
                 $err = trim($result->errorOutput() ?: $result->output());
@@ -137,7 +151,7 @@ class FullTrackResolverService
 
                 return [
                     'type' => 'error',
-                    'message' => 'Gagal mengunduh audio penuh via yt-dlp. Cek laravel.log.',
+                    'message' => 'yt-dlp gagal: '.Str::limit($err !== '' ? $err : 'cek laravel.log', 110),
                 ];
             }
 

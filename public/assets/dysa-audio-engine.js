@@ -1737,12 +1737,22 @@
         deckEl.addEventListener('playing', () => {
             if (state.activeDeck === deckName) setBuffering(false);
         });
-        deckEl.addEventListener('error', () => {
+        deckEl.addEventListener('error', async () => {
             if (state.activeDeck === deckName) {
                 setBuffering(false);
                 state.isPlaying = false;
                 updatePlayButtonUI();
-                showToast('Gagal memuat audio penuh. Cek storage/logs/laravel.log.');
+                let errMsg = 'Gagal memuat audio penuh. Cek storage/logs/laravel.log.';
+                try {
+                    if (deckEl.src) {
+                        const probe = await fetch(deckEl.src, { method: 'GET' });
+                        if (!probe.ok) {
+                            const data = await probe.json().catch(() => ({}));
+                            if (data.message) errMsg = data.message;
+                        }
+                    }
+                } catch {}
+                showToast(errMsg);
             }
         });
         deckEl.addEventListener('loadedmetadata', () => {
