@@ -216,13 +216,14 @@
             gap: 8px;
         }
 
-        /* 2-Tab Segmented Liquid Glass Switch (Semua Lagu | Playlist) */
+        /* Dynamic Segmented Liquid Glass Switch (Semua Lagu + created playlists in real-time) */
         .view-segmented {
             position: relative;
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
             padding: 4px;
-            border-radius: 9999px;
+            border-radius: 22px;
             background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%);
             border: 1.5px solid rgba(255, 255, 255, 0.68);
         }
@@ -230,29 +231,36 @@
         .view-slider {
             position: absolute;
             top: 4px;
-            left: 4px;
-            bottom: 4px;
-            width: calc(50% - 4px);
+            left: 0;
             border-radius: 9999px;
             pointer-events: none;
             z-index: 0;
             background: linear-gradient(145deg, rgba(255, 255, 255, 0.64) 0%, rgba(255, 255, 255, 0.28) 100%);
             border: 1px solid rgba(255, 255, 255, 0.92);
             box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.95), 0 6px 14px -6px rgba(17, 19, 21, 0.22);
-            transition: transform 420ms cubic-bezier(0.22, 1.24, 0.36, 1);
+            transition:
+                transform 420ms cubic-bezier(0.22, 1.24, 0.36, 1),
+                width 420ms cubic-bezier(0.22, 1.24, 0.36, 1),
+                height 420ms cubic-bezier(0.22, 1.24, 0.36, 1);
+        }
+
+        .view-tab-wrap {
+            position: relative;
+            z-index: 1;
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
         }
 
         .view-tab {
-            position: relative;
-            z-index: 1;
             appearance: none;
             background: transparent;
             border: 0;
             border-radius: 9999px;
-            min-height: 36px;
-            padding: 6px 10px;
+            min-height: 34px;
+            padding: 5px 12px;
             font: inherit;
-            font-size: 0.8rem;
+            font-size: 0.78rem;
             font-weight: 700;
             color: var(--text-primary);
             cursor: pointer;
@@ -723,13 +731,9 @@
                     <button type="button" class="mini-btn" id="open-create-playlist-btn">+ Buat Playlist</button>
                 </div>
 
-                <div class="view-segmented" role="tablist" aria-label="Pilih tampilan daftar">
+                <div class="view-segmented" id="view-segmented" role="tablist" aria-label="Pilih tampilan daftar">
                     <div class="view-slider" id="view-slider" aria-hidden="true"></div>
-                    <button type="button" class="view-tab" id="tab-all" role="tab" aria-selected="true">Semua Lagu</button>
-                    <button type="button" class="view-tab" id="tab-playlists" role="tab" aria-selected="false">Playlist</button>
                 </div>
-
-                <div class="playlist-chips" id="playlist-chips" style="display:none;"></div>
 
                 <h2 class="section-heading" id="active-playlist-heading">Daftar Lagu</h2>
                 <div class="playlist-box" id="playlist-box">
@@ -959,7 +963,6 @@
                 customPlaylists = [];
             }
 
-            let activeViewTab = 'all';
             let activePlaylistId = 'all';
             let currentTrackIndex = 0;
             let queue = [1, 2];
@@ -970,10 +973,8 @@
 
             const bgLayer = document.getElementById('bg-3d-layer');
             const openCreatePlaylistBtn = document.getElementById('open-create-playlist-btn');
+            const viewSegmented = document.getElementById('view-segmented');
             const viewSlider = document.getElementById('view-slider');
-            const tabAll = document.getElementById('tab-all');
-            const tabPlaylists = document.getElementById('tab-playlists');
-            const playlistChips = document.getElementById('playlist-chips');
             const activePlaylistHeading = document.getElementById('active-playlist-heading');
             const playlistBox = document.getElementById('playlist-box');
             const playlistSlider = document.getElementById('playlist-slider');
@@ -1186,23 +1187,20 @@
                 playlistSlider.style.transform = 'translate3d(0, ' + btn.offsetTop + 'px, 0)';
             }
 
-            function switchViewTab(tab) {
-                activeViewTab = tab;
-                const isPlaylists = tab === 'playlists';
-                viewSlider.style.transform = isPlaylists ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)';
-                tabAll.setAttribute('aria-selected', isPlaylists ? 'false' : 'true');
-                tabPlaylists.setAttribute('aria-selected', isPlaylists ? 'true' : 'false');
-                playlistChips.style.display = isPlaylists ? 'flex' : 'none';
+            function positionViewSlider(activeWrap) {
+                if (!activeWrap) { return; }
+                viewSlider.style.width = activeWrap.offsetWidth + 'px';
+                viewSlider.style.height = activeWrap.offsetHeight + 'px';
+                viewSlider.style.transform = 'translate3d(' + activeWrap.offsetLeft + 'px, ' + (activeWrap.offsetTop - 4) + 'px, 0)';
+            }
 
-                if (!isPlaylists) {
-                    activePlaylistId = 'all';
+            function selectPlaylistView(id) {
+                activePlaylistId = id;
+                if (id === 'all') {
                     activePlaylistHeading.textContent = 'Daftar Lagu';
                 } else {
-                    if (customPlaylists.length > 0 && (activePlaylistId === 'all' || !customPlaylists.some(function (p) { return p.id === activePlaylistId; }))) {
-                        activePlaylistId = customPlaylists[0].id;
-                    }
-                    const currentPl = customPlaylists.find(function (p) { return p.id === activePlaylistId; });
-                    activePlaylistHeading.textContent = currentPl ? ('Playlist: ' + currentPl.name) : 'Belum Ada Playlist';
+                    const pl = customPlaylists.find(function (p) { return p.id === id; });
+                    activePlaylistHeading.textContent = pl ? ('Playlist: ' + pl.name) : 'Daftar Lagu';
                 }
                 renderPlaylistChips();
                 renderTrackList();
@@ -1239,8 +1237,7 @@
                         const id = 'pl-' + Date.now();
                         customPlaylists.push({ id: id, name: name, trackIds: selectedIds });
                         savePlaylists();
-                        activePlaylistId = id;
-                        switchViewTab('playlists');
+                        selectPlaylistView(id);
                         closeModal();
                     });
 
@@ -1250,37 +1247,53 @@
             }
 
             function renderPlaylistChips() {
-                playlistChips.innerHTML = '';
+                viewSegmented.querySelectorAll('.view-tab-wrap').forEach(function (el) { el.remove(); });
+                let activeWrap = null;
+
+                const allWrap = document.createElement('span');
+                allWrap.className = 'view-tab-wrap';
+                const allBtn = document.createElement('button');
+                allBtn.type = 'button';
+                allBtn.className = 'view-tab';
+                allBtn.setAttribute('role', 'tab');
+                allBtn.setAttribute('aria-selected', activePlaylistId === 'all' ? 'true' : 'false');
+                allBtn.textContent = 'Semua Lagu';
+                allBtn.addEventListener('click', function () { selectPlaylistView('all'); });
+                allWrap.appendChild(allBtn);
+                viewSegmented.appendChild(allWrap);
+                if (activePlaylistId === 'all') { activeWrap = allWrap; }
+
                 customPlaylists.forEach(function (pl) {
                     const wrap = document.createElement('span');
-                    wrap.className = 'playlist-chip-wrap';
+                    wrap.className = 'view-tab-wrap';
                     const chip = document.createElement('button');
                     chip.type = 'button';
-                    chip.className = 'mini-btn' + (activePlaylistId === pl.id ? ' is-active' : '');
+                    chip.className = 'view-tab';
+                    chip.setAttribute('role', 'tab');
+                    chip.setAttribute('aria-selected', activePlaylistId === pl.id ? 'true' : 'false');
                     chip.textContent = pl.name + ' (' + pl.trackIds.length + ')';
-                    chip.addEventListener('click', function () {
-                        activePlaylistId = pl.id;
-                        activePlaylistHeading.textContent = 'Playlist: ' + pl.name;
-                        renderPlaylistChips();
-                        renderTrackList();
-                    });
+                    chip.addEventListener('click', function () { selectPlaylistView(pl.id); });
 
                     const del = document.createElement('button');
                     del.type = 'button';
                     del.className = 'chip-del';
+                    del.style.marginRight = '4px';
                     del.textContent = 'x';
                     del.setAttribute('aria-label', 'Hapus playlist ' + pl.name);
                     del.addEventListener('click', function () {
                         customPlaylists = customPlaylists.filter(function (p) { return p.id !== pl.id; });
-                        activePlaylistId = customPlaylists.length > 0 ? customPlaylists[0].id : 'all';
+                        const nextId = (activePlaylistId === pl.id) ? 'all' : activePlaylistId;
                         savePlaylists();
-                        switchViewTab('playlists');
+                        selectPlaylistView(nextId);
                     });
 
                     wrap.appendChild(chip);
                     wrap.appendChild(del);
-                    playlistChips.appendChild(wrap);
+                    viewSegmented.appendChild(wrap);
+                    if (activePlaylistId === pl.id) { activeWrap = wrap; }
                 });
+
+                requestAnimationFrame(function () { positionViewSlider(activeWrap || allWrap); });
             }
 
             function renderTrackList() {
@@ -1393,8 +1406,6 @@
             }
 
             openCreatePlaylistBtn.addEventListener('click', showCreatePlaylistModal);
-            tabAll.addEventListener('click', function () { switchViewTab('all'); });
-            tabPlaylists.addEventListener('click', function () { switchViewTab('playlists'); });
 
             searchInput.addEventListener('input', renderTrackList);
             heroArtistBtn.addEventListener('click', function () { showArtistModal(tracks[currentTrackIndex].artist); });
