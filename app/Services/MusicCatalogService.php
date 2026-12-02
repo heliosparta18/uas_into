@@ -210,7 +210,6 @@ class MusicCatalogService
         $trackId = (string) ($item['trackId'] ?? '');
         $title = trim((string) ($item['trackName'] ?? ''));
         $artist = trim((string) ($item['artistName'] ?? ''));
-        $previewUrl = trim((string) ($item['previewUrl'] ?? ''));
 
         if ($trackId === '' || $title === '' || $artist === '') {
             return null;
@@ -231,8 +230,8 @@ class MusicCatalogService
             'album_name' => $item['collectionName'] ?? 'Single',
             'genre' => $item['primaryGenreName'] ?? 'Pop',
             'release_year' => $releaseYear > 1900 ? $releaseYear : (int) date('Y'),
-            'duration' => max(30, $fullDuration),
-            'file_url' => $previewUrl !== '' ? $previewUrl : null,
+            'duration' => max(60, $fullDuration),
+            'file_url' => null,
             'cover_url' => $cover,
             'lrc_lyrics' => null,
             'lyrics_offset' => 0.0,

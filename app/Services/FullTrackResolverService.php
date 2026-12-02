@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\Song;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -13,7 +15,7 @@ class FullTrackResolverService
     private const GDSTUDIO_API = 'https://music-api.gdstudio.xyz/api.php';
 
     /**
-     * Resolve a playable full-track audio source for the given song (zero yt-dlp).
+     * Resolve a playable full-track audio source for the given song (zero 30s previews).
      *
      * @return array{type: 'local'|'remote'|'none', path?: string, url?: string, mime?: string, source?: string}
      */
@@ -25,7 +27,13 @@ class FullTrackResolverService
             return $local;
         }
 
-        // Layer 2: Open-source full-track MP3 resolver via GDStudio (Netease / Kuwo)
+        // Layer 2: Download full-track audio via base_path('bin/yt-dlp.exe') into storage/app/public/songs/
+        $ytLocal = $this->downloadViaYtDlp($song);
+        if ($ytLocal !== null) {
+            return $ytLocal;
+        }
+
+        // Layer 3: Open-source full-track MP3 fallback (GDStudio Netease/Kuwo)
         $openStream = $this->resolveViaGdStudio($song);
         if ($openStream !== null) {
             return [
@@ -35,8 +43,10 @@ class FullTrackResolverService
             ];
         }
 
-        // Layer 3: Existing stored HTTP URL on song
-        if (is_string($song->file_path) && str_starts_with($song->file_path, 'http')) {
+        // Layer 4: Existing stored non-preview HTTP URL
+        if (is_string($song->file_path)
+            && str_starts_with($song->file_path, 'http')
+            && ! str_contains($song->file_path, 'itunes.apple.com')) {
             return [
                 'type' => 'remote',
                 'url' => $song->file_path,
@@ -44,17 +54,22 @@ class FullTrackResolverService
             ];
         }
 
-        // Layer 4: On-the-fly iTunes fallback
-        $itunesUrl = $this->resolveViaItunes($song);
-        if ($itunesUrl !== null) {
-            return [
-                'type' => 'remote',
-                'url' => $itunesUrl,
-                'source' => 'itunes-fallback',
-            ];
+        return ['type' => 'none'];
+    }
+
+    public function getYtDlpBinary(): ?string
+    {
+        $lockedPath = base_path('bin/yt-dlp.exe');
+        if (is_file($lockedPath)) {
+            return $lockedPath;
         }
 
-        return ['type' => 'none'];
+        $unixPath = base_path('bin/yt-dlp');
+        if (is_file($unixPath)) {
+            return $unixPath;
+        }
+
+        return null;
     }
 
     /**
@@ -85,7 +100,7 @@ class FullTrackResolverService
             }
         }
 
-        foreach (['mp3', 'm4a', 'webm', 'ogg'] as $ext) {
+        foreach (['webm', 'm4a', 'mp3', 'ogg'] as $ext) {
             $relative = "songs/{$song->slug}.{$ext}";
             if (Storage::disk('public')->exists($relative)) {
                 $fullPath = Storage::disk('public')->path($relative);
@@ -100,6 +115,44 @@ class FullTrackResolverService
         }
 
         return null;
+    }
+
+    /**
+     * @return array{type: 'local', path: string, mime: string, source: string}|null
+     */
+    private function downloadViaYtDlp(Song $song): ?array
+    {
+        $bin = $this->getYtDlpBinary();
+        if ($bin === null) {
+            Log::warning('DYSA FullTrackResolver: bin/yt-dlp.exe tidak ditemukan.');
+
+            return null;
+        }
+
+        try {
+            Storage::disk('public')->makeDirectory('songs');
+            $outputTemplate = Storage::disk('public')->path("songs/{$song->slug}.%(ext)s");
+            $query = trim("{$song->artist_name} - {$song->title} official audio");
+
+            $result = Process::timeout(40)->run([
+                $bin,
+                '-f',
+                'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio',
+                '--no-playlist',
+                '--no-part',
+                '-o',
+                $outputTemplate,
+                "ytsearch1:{$query}",
+            ]);
+
+            if (! $result->successful()) {
+                return null;
+            }
+
+            return $this->findLocalFile($song);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private function resolveViaGdStudio(Song $song): ?string
@@ -147,10 +200,6 @@ class FullTrackResolverService
                         if (is_string($mp3Url) && str_starts_with($mp3Url, 'http') && ($size === 0 || $size > 900000)) {
                             Cache::put($cacheKey, $mp3Url, now()->addMinutes(15));
 
-                            if (empty($song->lrc_lyrics)) {
-                                $this->tryFillLyricsFromGdStudio($song, $source, (string) ($item['lyric_id'] ?? $trackId));
-                            }
-
                             return $mp3Url;
                         }
                     }
@@ -161,56 +210,6 @@ class FullTrackResolverService
         }
 
         return null;
-    }
-
-    private function tryFillLyricsFromGdStudio(Song $song, string $source, string $lyricId): void
-    {
-        if ($lyricId === '') {
-            return;
-        }
-
-        try {
-            $res = Http::timeout(5)->get(self::GDSTUDIO_API, [
-                'types' => 'lyric',
-                'source' => $source,
-                'id' => $lyricId,
-            ]);
-
-            $lyric = $res->json('lyric');
-            if (is_string($lyric) && trim($lyric) !== '') {
-                $song->lrc_lyrics = $lyric;
-                $song->save();
-            }
-        } catch (Throwable) {
-            // Non-fatal
-        }
-    }
-
-    private function resolveViaItunes(Song $song): ?string
-    {
-        try {
-            $response = Http::timeout(6)->get('https://itunes.apple.com/search', [
-                'term' => trim("{$song->artist_name} {$song->title}"),
-                'entity' => 'song',
-                'limit' => 1,
-            ]);
-
-            if (! $response->successful()) {
-                return null;
-            }
-
-            $previewUrl = $response->json('results.0.previewUrl');
-            if (is_string($previewUrl) && str_starts_with($previewUrl, 'http')) {
-                $song->file_path = $previewUrl;
-                $song->save();
-
-                return $previewUrl;
-            }
-
-            return null;
-        } catch (Throwable) {
-            return null;
-        }
     }
 
     private function guessMime(string $path): string
