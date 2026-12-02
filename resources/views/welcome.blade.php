@@ -85,8 +85,8 @@
             position: relative;
             overflow: hidden;
             background: var(--glass-bg);
-            backdrop-filter: url(#liquid-refraction) blur(10px) saturate(145%) contrast(1.06);
-            -webkit-backdrop-filter: blur(10px) saturate(145%) contrast(1.06);
+            backdrop-filter: url(#liquid-refraction) blur(0.7px) saturate(145%) contrast(1.06);
+            -webkit-backdrop-filter: blur(0.7px) saturate(145%) contrast(1.06);
             border: 1px solid var(--glass-border);
             border-radius: 24px;
             box-shadow:
