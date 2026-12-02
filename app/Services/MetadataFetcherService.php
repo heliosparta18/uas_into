@@ -115,7 +115,33 @@ class MetadataFetcherService
             // Continue to lyrics.ovh fallback
         }
 
-        // Fallback 2: Lyrics.ovh full plain lyrics
+        // Fallback 2: GDStudio Netease LRC lyrics
+        try {
+            $gdSearch = Http::timeout(5)->get('https://music-api.gdstudio.xyz/api.php', [
+                'types' => 'search',
+                'source' => 'netease',
+                'name' => trim("{$cleanArtist} {$cleanTitle}"),
+                'count' => 1,
+                'pages' => 1,
+            ]);
+
+            $lyricId = (string) ($gdSearch->json('0.lyric_id') ?? $gdSearch->json('0.id') ?? '');
+            if ($lyricId !== '') {
+                $gdLyric = Http::timeout(5)->get('https://music-api.gdstudio.xyz/api.php', [
+                    'types' => 'lyric',
+                    'source' => 'netease',
+                    'id' => $lyricId,
+                ]);
+                $lyricText = $gdLyric->json('lyric');
+                if (is_string($lyricText) && trim($lyricText) !== '') {
+                    return $lyricText;
+                }
+            }
+        } catch (Throwable) {
+            // Continue to lyrics.ovh fallback
+        }
+
+        // Fallback 3: Lyrics.ovh full plain lyrics
         try {
             $ovh = Http::timeout(6)->get('https://api.lyrics.ovh/v1/'.rawurlencode($cleanArtist).'/'.rawurlencode($cleanTitle));
             if ($ovh->successful()) {

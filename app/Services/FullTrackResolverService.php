@@ -5,41 +5,37 @@ namespace App\Services;
 use App\Models\Song;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class FullTrackResolverService
 {
+    private const GDSTUDIO_API = 'https://music-api.gdstudio.xyz/api.php';
+
     /**
-     * Resolve a playable audio source for the given song.
+     * Resolve a playable full-track audio source for the given song (zero yt-dlp).
      *
      * @return array{type: 'local'|'remote'|'none', path?: string, url?: string, mime?: string, source?: string}
      */
     public function resolve(Song $song): array
     {
-        // Layer 1: Local file in public/ or storage/app/public/songs/
+        // Layer 1: Local file in public/, public/songs/, or storage/app/public/songs/
         $local = $this->findLocalFile($song);
         if ($local !== null) {
             return $local;
         }
 
-        // Layer 2: yt-dlp direct full-track download to local cache (served via HTTP 206 Byte-Range)
-        if ($this->isYtDlpAvailable()) {
-            $cachedLocal = $this->downloadViaYtDlp($song);
-            if ($cachedLocal !== null) {
-                return $cachedLocal;
-            }
-        } else {
-            Cache::remember('dysa:ytdlp:missing_logged', now()->addHour(), function (): bool {
-                Log::info('DYSA FullTrackResolver: yt-dlp.exe belum terdeteksi di PATH Laragon/system; menggunakan stream fallback yang valid via proxy.');
-
-                return true;
-            });
+        // Layer 2: Open-source full-track MP3 resolver via GDStudio (Netease / Kuwo)
+        $openStream = $this->resolveViaGdStudio($song);
+        if ($openStream !== null) {
+            return [
+                'type' => 'remote',
+                'url' => $openStream,
+                'source' => 'gdstudio-full',
+            ];
         }
 
-        // Layer 3: Existing remote URL on song (if valid HTTP URL)
+        // Layer 3: Existing stored HTTP URL on song
         if (is_string($song->file_path) && str_starts_with($song->file_path, 'http')) {
             return [
                 'type' => 'remote',
@@ -48,7 +44,7 @@ class FullTrackResolverService
             ];
         }
 
-        // Layer 4: On-the-fly iTunes official stream fallback so track always plays
+        // Layer 4: On-the-fly iTunes fallback
         $itunesUrl = $this->resolveViaItunes($song);
         if ($itunesUrl !== null) {
             return [
@@ -89,7 +85,7 @@ class FullTrackResolverService
             }
         }
 
-        foreach (['webm', 'm4a', 'mp3', 'ogg'] as $ext) {
+        foreach (['mp3', 'm4a', 'webm', 'ogg'] as $ext) {
             $relative = "songs/{$song->slug}.{$ext}";
             if (Storage::disk('public')->exists($relative)) {
                 $fullPath = Storage::disk('public')->path($relative);
@@ -106,72 +102,87 @@ class FullTrackResolverService
         return null;
     }
 
-    public function getYtDlpBinary(): ?string
+    private function resolveViaGdStudio(Song $song): ?string
     {
-        return Cache::remember('dysa:ytdlp:binary', now()->addMinutes(5), function (): ?string {
-            $candidates = [
-                storage_path('bin/yt-dlp.exe'),
-                storage_path('bin/yt-dlp'),
-                'C:\\laragon\\bin\\yt-dlp\\yt-dlp.exe',
-                'yt-dlp',
-            ];
+        $cacheKey = "dysa:gdstudio:url:{$song->id}";
+        $cached = Cache::get($cacheKey);
+        if (is_string($cached) && $cached !== '') {
+            return $cached;
+        }
 
-            foreach ($candidates as $bin) {
-                try {
-                    if ($bin !== 'yt-dlp' && ! is_file($bin)) {
-                        continue;
-                    }
-                    $result = Process::timeout(5)->run([$bin, '--version']);
-                    if ($result->successful()) {
-                        return $bin;
-                    }
-                } catch (Throwable) {
+        $cleanTitle = trim((string) preg_replace('/\s*[\(\[].*?[\)\]]|\s*-\s*(remaster|single|live|feat\.|ft\.).*/i', '', $song->title));
+        $cleanArtist = trim((string) preg_replace('/\s*(feat\.|ft\.|&|,).*/i', '', $song->artist_name));
+        $query = trim("{$cleanArtist} {$cleanTitle}");
+
+        foreach (['netease', 'kuwo'] as $source) {
+            try {
+                $search = Http::timeout(6)->get(self::GDSTUDIO_API, [
+                    'types' => 'search',
+                    'source' => $source,
+                    'name' => $query,
+                    'count' => 3,
+                    'pages' => 1,
+                ]);
+
+                if (! $search->successful() || ! is_array($search->json())) {
                     continue;
                 }
+
+                foreach ($search->json() as $item) {
+                    $trackId = (string) ($item['url_id'] ?? $item['id'] ?? '');
+                    if ($trackId === '') {
+                        continue;
+                    }
+
+                    foreach ([320, 192, 128] as $br) {
+                        $urlRes = Http::timeout(6)->get(self::GDSTUDIO_API, [
+                            'types' => 'url',
+                            'source' => $source,
+                            'id' => $trackId,
+                            'br' => $br,
+                        ]);
+
+                        $mp3Url = $urlRes->json('url');
+                        $size = (int) ($urlRes->json('size') ?? 0);
+                        if (is_string($mp3Url) && str_starts_with($mp3Url, 'http') && ($size === 0 || $size > 900000)) {
+                            Cache::put($cacheKey, $mp3Url, now()->addMinutes(15));
+
+                            if (empty($song->lrc_lyrics)) {
+                                $this->tryFillLyricsFromGdStudio($song, $source, (string) ($item['lyric_id'] ?? $trackId));
+                            }
+
+                            return $mp3Url;
+                        }
+                    }
+                }
+            } catch (Throwable) {
+                continue;
             }
+        }
 
-            return null;
-        });
+        return null;
     }
 
-    public function isYtDlpAvailable(): bool
+    private function tryFillLyricsFromGdStudio(Song $song, string $source, string $lyricId): void
     {
-        return $this->getYtDlpBinary() !== null;
-    }
-
-    /**
-     * @return array{type: 'local', path: string, mime: string, source: string}|null
-     */
-    private function downloadViaYtDlp(Song $song): ?array
-    {
-        $bin = $this->getYtDlpBinary();
-        if ($bin === null) {
-            return null;
+        if ($lyricId === '') {
+            return;
         }
 
         try {
-            Storage::disk('public')->makeDirectory('songs');
-            $outputTemplate = Storage::disk('public')->path("songs/{$song->slug}.%(ext)s");
-            $query = trim("{$song->artist_name} - {$song->title} official audio");
-
-            $result = Process::timeout(35)->run([
-                $bin,
-                '-f',
-                'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio',
-                '--no-playlist',
-                '--no-part',
-                '-o',
-                $outputTemplate,
-                "ytsearch1:{$query}",
+            $res = Http::timeout(5)->get(self::GDSTUDIO_API, [
+                'types' => 'lyric',
+                'source' => $source,
+                'id' => $lyricId,
             ]);
 
-            if (! $result->successful()) {
-                return null;
+            $lyric = $res->json('lyric');
+            if (is_string($lyric) && trim($lyric) !== '') {
+                $song->lrc_lyrics = $lyric;
+                $song->save();
             }
-
-            return $this->findLocalFile($song);
         } catch (Throwable) {
-            return null;
+            // Non-fatal
         }
     }
 
