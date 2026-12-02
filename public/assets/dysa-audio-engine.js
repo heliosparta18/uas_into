@@ -769,8 +769,10 @@
         }
 
         if (audioSrc) {
+            const sep = audioSrc.includes('?') ? '&' : '?';
+            const bustedSrc = `${audioSrc}${sep}_t=${Date.now()}`;
             if (autoplay) setBuffering(true);
-            nextDeck.src = audioSrc;
+            nextDeck.src = bustedSrc;
             nextDeck.load();
         }
         nextDeck.playbackRate = state.speed;
@@ -1736,7 +1738,12 @@
             if (state.activeDeck === deckName) setBuffering(false);
         });
         deckEl.addEventListener('error', () => {
-            if (state.activeDeck === deckName) setBuffering(false);
+            if (state.activeDeck === deckName) {
+                setBuffering(false);
+                state.isPlaying = false;
+                updatePlayButtonUI();
+                showToast('Gagal memuat audio penuh. Cek storage/logs/laravel.log.');
+            }
         });
         deckEl.addEventListener('loadedmetadata', () => {
             if (state.activeDeck === deckName && dom.durationTime && Number.isFinite(deckEl.duration)) {

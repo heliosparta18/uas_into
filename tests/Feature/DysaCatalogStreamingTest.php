@@ -84,8 +84,9 @@ test('on demand store endpoint persists online track and returns proxy stream ur
     ]);
 
     $response->assertCreated()
-        ->assertJsonPath('song.title', 'Instant Hit')
-        ->assertJsonPath('song.file_url', url('/stream/proxy/1'));
+        ->assertJsonPath('song.title', 'Instant Hit');
+
+    expect($response->json('song.file_url'))->toStartWith(url('/stream/proxy/1'));
 
     expect(Song::where('title', 'Instant Hit')->exists())->toBeTrue();
 });

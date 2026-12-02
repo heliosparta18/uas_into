@@ -3,8 +3,6 @@
 namespace App\Services;
 
 use App\Models\Song;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
@@ -12,49 +10,23 @@ use Throwable;
 
 class FullTrackResolverService
 {
-    private const GDSTUDIO_API = 'https://music-api.gdstudio.xyz/api.php';
+    private const MIN_FULL_TRACK_BYTES = 1048576; // 1 MB minimum for cached full tracks
 
     /**
-     * Resolve a playable full-track audio source for the given song (zero 30s previews).
+     * Resolve a playable full-track audio source for the given song (zero 30s fallbacks).
      *
-     * @return array{type: 'local'|'remote'|'none', path?: string, url?: string, mime?: string, source?: string}
+     * @return array{type: 'local'|'error', path?: string, mime?: string, source?: string, message?: string}
      */
     public function resolve(Song $song): array
     {
-        // Layer 1: Local file in public/, public/songs/, or storage/app/public/songs/
+        // Layer 1: Local file in public/ or valid (>1MB) cache in storage/app/public/songs/
         $local = $this->findLocalFile($song);
         if ($local !== null) {
             return $local;
         }
 
-        // Layer 2: Download full-track audio via base_path('bin/yt-dlp.exe') into storage/app/public/songs/
-        $ytLocal = $this->downloadViaYtDlp($song);
-        if ($ytLocal !== null) {
-            return $ytLocal;
-        }
-
-        // Layer 3: Open-source full-track MP3 fallback (GDStudio Netease/Kuwo)
-        $openStream = $this->resolveViaGdStudio($song);
-        if ($openStream !== null) {
-            return [
-                'type' => 'remote',
-                'url' => $openStream,
-                'source' => 'gdstudio-full',
-            ];
-        }
-
-        // Layer 4: Existing stored non-preview HTTP URL
-        if (is_string($song->file_path)
-            && str_starts_with($song->file_path, 'http')
-            && ! str_contains($song->file_path, 'itunes.apple.com')) {
-            return [
-                'type' => 'remote',
-                'url' => $song->file_path,
-                'source' => 'remote-stored',
-            ];
-        }
-
-        return ['type' => 'none'];
+        // Layer 2: Download full-track audio via base_path('bin/yt-dlp.exe')
+        return $this->downloadViaYtDlp($song);
     }
 
     public function getYtDlpBinary(): ?string
@@ -73,7 +45,8 @@ class FullTrackResolverService
     }
 
     /**
-     * Layer 1: Check public/, public/songs/, and storage/app/public/songs/ for local audio files.
+     * Layer 1: Check public/ and storage/app/public/songs/ for valid full-track audio files.
+     * Any cached file in storage/app/public/songs/ smaller than 1 MB is deleted automatically.
      *
      * @return array{type: 'local', path: string, mime: string, source: string}|null
      */
@@ -81,22 +54,14 @@ class FullTrackResolverService
     {
         $filePath = (string) ($song->file_path ?? '');
         if ($filePath !== '' && ! str_starts_with($filePath, 'http') && ! str_starts_with($filePath, 'pending://')) {
-            $cleanPath = ltrim(str_replace('storage/', '', $filePath), '/');
-            $candidates = [
-                public_path($filePath),
-                public_path("songs/{$cleanPath}"),
-                Storage::disk('public')->path($cleanPath),
-            ];
-
-            foreach ($candidates as $candidate) {
-                if (is_file($candidate)) {
-                    return [
-                        'type' => 'local',
-                        'path' => $candidate,
-                        'mime' => $this->guessMime($candidate),
-                        'source' => 'local-file',
-                    ];
-                }
+            $publicCandidate = public_path($filePath);
+            if (is_file($publicCandidate) && filesize($publicCandidate) > 0) {
+                return [
+                    'type' => 'local',
+                    'path' => $publicCandidate,
+                    'mime' => $this->guessMime($publicCandidate),
+                    'source' => 'local-public',
+                ];
             }
         }
 
@@ -104,6 +69,18 @@ class FullTrackResolverService
             $relative = "songs/{$song->slug}.{$ext}";
             if (Storage::disk('public')->exists($relative)) {
                 $fullPath = Storage::disk('public')->path($relative);
+                $size = @filesize($fullPath) ?: 0;
+
+                if ($size < self::MIN_FULL_TRACK_BYTES) {
+                    @unlink($fullPath);
+                    Log::warning('DYSA FullTrackResolver: Menghapus cache korup/klip <1MB untuk diunduh ulang.', [
+                        'song' => $song->title,
+                        'file' => $relative,
+                        'size' => $size,
+                    ]);
+
+                    continue;
+                }
 
                 return [
                     'type' => 'local',
@@ -118,15 +95,16 @@ class FullTrackResolverService
     }
 
     /**
-     * @return array{type: 'local', path: string, mime: string, source: string}|null
+     * @return array{type: 'local'|'error', path?: string, mime?: string, source?: string, message?: string}
      */
-    private function downloadViaYtDlp(Song $song): ?array
+    private function downloadViaYtDlp(Song $song): array
     {
         $bin = $this->getYtDlpBinary();
         if ($bin === null) {
-            Log::warning('DYSA FullTrackResolver: bin/yt-dlp.exe tidak ditemukan.');
+            $msg = 'Binary bin/yt-dlp.exe tidak ditemukan.';
+            Log::error("DYSA FullTrackResolver: {$msg}");
 
-            return null;
+            return ['type' => 'error', 'message' => $msg];
         }
 
         try {
@@ -134,82 +112,64 @@ class FullTrackResolverService
             $outputTemplate = Storage::disk('public')->path("songs/{$song->slug}.%(ext)s");
             $query = trim("{$song->artist_name} - {$song->title} official audio");
 
-            $result = Process::timeout(40)->run([
+            $result = Process::timeout(120)->run([
                 $bin,
-                '-f',
-                'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio',
                 '--no-playlist',
                 '--no-part',
+                '--no-check-certificates',
+                '--extractor-args',
+                'youtube:player_client=android,web',
+                '-f',
+                'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio',
                 '-o',
                 $outputTemplate,
                 "ytsearch1:{$query}",
             ]);
 
             if (! $result->successful()) {
-                return null;
-            }
-
-            return $this->findLocalFile($song);
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
-    private function resolveViaGdStudio(Song $song): ?string
-    {
-        $cacheKey = "dysa:gdstudio:url:{$song->id}";
-        $cached = Cache::get($cacheKey);
-        if (is_string($cached) && $cached !== '') {
-            return $cached;
-        }
-
-        $cleanTitle = trim((string) preg_replace('/\s*[\(\[].*?[\)\]]|\s*-\s*(remaster|single|live|feat\.|ft\.).*/i', '', $song->title));
-        $cleanArtist = trim((string) preg_replace('/\s*(feat\.|ft\.|&|,).*/i', '', $song->artist_name));
-        $query = trim("{$cleanArtist} {$cleanTitle}");
-
-        foreach (['netease', 'kuwo'] as $source) {
-            try {
-                $search = Http::timeout(6)->get(self::GDSTUDIO_API, [
-                    'types' => 'search',
-                    'source' => $source,
-                    'name' => $query,
-                    'count' => 3,
-                    'pages' => 1,
+                $err = trim($result->errorOutput() ?: $result->output());
+                Log::error('DYSA yt-dlp gagal mengunduh full-track.', [
+                    'song' => $song->title,
+                    'artist' => $song->artist_name,
+                    'exit_code' => $result->exitCode(),
+                    'error' => $err,
                 ]);
 
-                if (! $search->successful() || ! is_array($search->json())) {
-                    continue;
-                }
-
-                foreach ($search->json() as $item) {
-                    $trackId = (string) ($item['url_id'] ?? $item['id'] ?? '');
-                    if ($trackId === '') {
-                        continue;
-                    }
-
-                    foreach ([320, 192, 128] as $br) {
-                        $urlRes = Http::timeout(6)->get(self::GDSTUDIO_API, [
-                            'types' => 'url',
-                            'source' => $source,
-                            'id' => $trackId,
-                            'br' => $br,
-                        ]);
-
-                        $mp3Url = $urlRes->json('url');
-                        $size = (int) ($urlRes->json('size') ?? 0);
-                        if (is_string($mp3Url) && str_starts_with($mp3Url, 'http') && ($size === 0 || $size > 900000)) {
-                            Cache::put($cacheKey, $mp3Url, now()->addMinutes(15));
-
-                            return $mp3Url;
-                        }
-                    }
-                }
-            } catch (Throwable) {
-                continue;
+                return [
+                    'type' => 'error',
+                    'message' => 'Gagal mengunduh audio penuh via yt-dlp. Cek laravel.log.',
+                ];
             }
-        }
 
-        return null;
+            $cached = $this->findLocalFile($song);
+            if ($cached === null) {
+                Log::error('DYSA yt-dlp selesai tetapi file < 1MB atau tidak ditemukan.', [
+                    'song' => $song->title,
+                    'output' => $result->output(),
+                ]);
+
+                return [
+                    'type' => 'error',
+                    'message' => 'File hasil unduhan tidak valid (< 1MB).',
+                ];
+            }
+
+            $ext = pathinfo($cached['path'], PATHINFO_EXTENSION);
+            $song->file_path = "storage/songs/{$song->slug}.{$ext}";
+            $song->save();
+
+            return $cached;
+        } catch (Throwable $e) {
+            Log::error('DYSA yt-dlp exception.', [
+                'song' => $song->title,
+                'exception' => $e->getMessage(),
+            ]);
+
+            return [
+                'type' => 'error',
+                'message' => 'Terjadi kesalahan saat memproses full-track audio.',
+            ];
+        }
     }
 
     private function guessMime(string $path): string
