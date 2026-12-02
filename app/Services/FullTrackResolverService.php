@@ -112,17 +112,37 @@ class FullTrackResolverService
         return null;
     }
 
+    public function getYtDlpBinary(): ?string
+    {
+        return Cache::remember('dysa:ytdlp:binary', now()->addMinutes(5), function (): ?string {
+            $candidates = [
+                storage_path('bin/yt-dlp.exe'),
+                storage_path('bin/yt-dlp'),
+                'C:\\laragon\\bin\\yt-dlp\\yt-dlp.exe',
+                'yt-dlp',
+            ];
+
+            foreach ($candidates as $bin) {
+                try {
+                    if ($bin !== 'yt-dlp' && ! is_file($bin)) {
+                        continue;
+                    }
+                    $result = Process::timeout(5)->run([$bin, '--version']);
+                    if ($result->successful()) {
+                        return $bin;
+                    }
+                } catch (Throwable) {
+                    continue;
+                }
+            }
+
+            return null;
+        });
+    }
+
     public function isYtDlpAvailable(): bool
     {
-        return Cache::remember('dysa:ytdlp:available', now()->addMinutes(5), function (): bool {
-            try {
-                $result = Process::timeout(4)->run(['yt-dlp', '--version']);
-
-                return $result->successful();
-            } catch (Throwable) {
-                return false;
-            }
-        });
+        return $this->getYtDlpBinary() !== null;
     }
 
     private function resolveViaYtDlp(Song $song): ?string
@@ -133,10 +153,15 @@ class FullTrackResolverService
             return $cached;
         }
 
+        $bin = $this->getYtDlpBinary();
+        if ($bin === null) {
+            return null;
+        }
+
         try {
             $query = trim("{$song->artist_name} - {$song->title} official audio");
-            $result = Process::timeout(15)->run([
-                'yt-dlp',
+            $result = Process::timeout(20)->run([
+                $bin,
                 '-f',
                 'bestaudio[ext=m4a]/bestaudio',
                 '--no-playlist',
@@ -169,13 +194,18 @@ class FullTrackResolverService
         }
         Cache::put($lockKey, true, now()->addMinutes(5));
 
+        $bin = $this->getYtDlpBinary();
+        if ($bin === null) {
+            return;
+        }
+
         try {
             Storage::disk('public')->makeDirectory('songs');
             $targetPath = Storage::disk('public')->path("songs/{$song->slug}.m4a");
             $query = trim("{$song->artist_name} - {$song->title} official audio");
 
             Process::start([
-                'yt-dlp',
+                $bin,
                 '-f',
                 'bestaudio[ext=m4a]/bestaudio',
                 '--no-playlist',
