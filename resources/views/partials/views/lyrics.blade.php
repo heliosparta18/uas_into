@@ -15,7 +15,10 @@
                     <span id="lyric-offset-val" style="min-width:44px;text-align:center;font-variant-numeric:tabular-nums;">0.0s</span>
                     <button type="button" class="offset-btn" id="lyric-offset-inc" aria-label="Tambah offset 0.1 detik">+</button>
                 </div>
-                <button type="button" class="mini-btn" id="share-quote-btn" title="Buat Kartu Kutipan Lirik">Share Quote</button>
+                <div style="display:flex;align-items:center;gap:6px;">
+                    <button type="button" class="mini-btn" id="lyric-source-btn" title="Pilih versi lirik alternatif">Ganti Sumber Lirik</button>
+                    <button type="button" class="mini-btn" id="share-quote-btn" title="Buat Kartu Kutipan Lirik">Share Quote</button>
+                </div>
             </div>
             <div class="lyrics-stage" id="lyrics-stage" aria-live="polite">
                 <div class="lyrics-track" id="lyrics-track"></div>

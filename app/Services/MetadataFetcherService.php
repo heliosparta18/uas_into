@@ -60,10 +60,109 @@ class MetadataFetcherService
     }
 
     /**
-     * Fetch synchronized LRC lyrics from LRCLIB (/api/get + /api/search) with Lyrics.ovh fallback.
+     * Search LRCLIB candidates with album and duration metadata.
+     *
+     * @return list<array{id: int|string|null, track_name: string, artist_name: string, album_name: string, duration: float, synced_lyrics: string}>
      */
-    public function fetchLrcLyrics(string $title, string $artist): ?string
+    public function searchLrcCandidates(string $title, string $artist): array
     {
+        $cleanTitle = trim((string) preg_replace('/\s*[\(\[].*?[\)\]]|\s*-\s*(remaster|single|live|feat\.|ft\.).*/i', '', $title));
+        $cleanArtist = trim((string) preg_replace('/\s*(feat\.|ft\.|&|,).*/i', '', $artist));
+
+        $endpoints = [
+            ['track_name' => $cleanTitle, 'artist_name' => $cleanArtist],
+            ['q' => trim("{$cleanArtist} {$cleanTitle}")],
+        ];
+
+        $candidates = [];
+        $seenIds = [];
+
+        foreach ($endpoints as $params) {
+            try {
+                $response = Http::timeout(6)->get('https://lrclib.net/api/search', $params);
+                if (! $response->successful() || ! is_array($response->json())) {
+                    continue;
+                }
+
+                foreach ($response->json() as $item) {
+                    $synced = trim((string) ($item['syncedLyrics'] ?? ''));
+                    if ($synced === '') {
+                        continue;
+                    }
+                    $cid = (string) ($item['id'] ?? md5($synced));
+                    if (isset($seenIds[$cid])) {
+                        continue;
+                    }
+                    $seenIds[$cid] = true;
+
+                    $candidates[] = [
+                        'id' => $item['id'] ?? null,
+                        'track_name' => (string) ($item['trackName'] ?? $cleanTitle),
+                        'artist_name' => (string) ($item['artistName'] ?? $cleanArtist),
+                        'album_name' => (string) ($item['albumName'] ?? 'Single'),
+                        'duration' => (float) ($item['duration'] ?? 0),
+                        'synced_lyrics' => $synced,
+                    ];
+                }
+            } catch (Throwable) {
+                continue;
+            }
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * Pick the LRCLIB candidate whose duration best matches the actual audio duration.
+     *
+     * @return array{lrc_lyrics: string, lrc_duration: float, auto_offset: float, album_name: string}|null
+     */
+    public function fetchBestLrcCandidate(string $title, string $artist, ?float $actualAudioDuration = null): ?array
+    {
+        $candidates = $this->searchLrcCandidates($title, $artist);
+        if ($candidates === []) {
+            return null;
+        }
+
+        $best = $candidates[0];
+        if ($actualAudioDuration !== null && $actualAudioDuration > 10) {
+            $bestDiff = INF;
+            foreach ($candidates as $cand) {
+                $candDur = $cand['duration'] > 0 ? $cand['duration'] : $actualAudioDuration;
+                $diff = abs($candDur - $actualAudioDuration);
+                if ($diff < $bestDiff) {
+                    $bestDiff = $diff;
+                    $best = $cand;
+                }
+            }
+        }
+
+        $autoOffset = 0.0;
+        if ($actualAudioDuration !== null && $actualAudioDuration > 10 && $best['duration'] > 10) {
+            $diff = round($best['duration'] - $actualAudioDuration, 1);
+            if (abs($diff) >= 0.5 && abs($diff) <= 15.0) {
+                $autoOffset = $diff;
+            }
+        }
+
+        return [
+            'lrc_lyrics' => $best['synced_lyrics'],
+            'lrc_duration' => $best['duration'],
+            'auto_offset' => $autoOffset,
+            'album_name' => $best['album_name'],
+        ];
+    }
+
+    /**
+     * Fetch synchronized LRC lyrics from LRCLIB (duration-matched) with GDStudio & Lyrics.ovh fallbacks.
+     */
+    public function fetchLrcLyrics(string $title, string $artist, ?float $actualAudioDuration = null): ?string
+    {
+        $best = $this->fetchBestLrcCandidate($title, $artist, $actualAudioDuration);
+        if ($best !== null) {
+            return $best['lrc_lyrics'];
+        }
+
         $cleanTitle = trim((string) preg_replace('/\s*[\(\[].*?[\)\]]|\s*-\s*(remaster|single|live|feat\.|ft\.).*/i', '', $title));
         $cleanArtist = trim((string) preg_replace('/\s*(feat\.|ft\.|&|,).*/i', '', $artist));
 
@@ -89,30 +188,8 @@ class MetadataFetcherService
                     }
                 }
             } catch (Throwable) {
-                // Continue to search fallback
+                // Continue to next fallback
             }
-        }
-
-        // Fallback 1: LRCLIB fuzzy search (/api/search)
-        try {
-            $search = Http::timeout(6)->get('https://lrclib.net/api/search', [
-                'q' => trim("{$cleanArtist} {$cleanTitle}"),
-            ]);
-
-            if ($search->successful() && is_array($search->json())) {
-                foreach ($search->json() as $item) {
-                    if (! empty($item['syncedLyrics'])) {
-                        return (string) $item['syncedLyrics'];
-                    }
-                }
-                foreach ($search->json() as $item) {
-                    if (! empty($item['plainLyrics'])) {
-                        return (string) $item['plainLyrics'];
-                    }
-                }
-            }
-        } catch (Throwable) {
-            // Continue to lyrics.ovh fallback
         }
 
         // Fallback 2: GDStudio Netease LRC lyrics
@@ -173,10 +250,20 @@ class MetadataFetcherService
         }
 
         if (empty($song->lrc_lyrics)) {
-            $lyrics = $this->fetchLrcLyrics($song->title, $song->artist_name);
-            if ($lyrics !== null) {
-                $song->lrc_lyrics = $lyrics;
+            $actualDuration = $song->duration > 0 ? (float) $song->duration : null;
+            $best = $this->fetchBestLrcCandidate($song->title, $song->artist_name, $actualDuration);
+            if ($best !== null) {
+                $song->lrc_lyrics = $best['lrc_lyrics'];
+                if ((float) ($song->lyrics_offset ?? 0) === 0.0 && $best['auto_offset'] !== 0.0) {
+                    $song->lyrics_offset = $best['auto_offset'];
+                }
                 $dirty = true;
+            } else {
+                $lyrics = $this->fetchLrcLyrics($song->title, $song->artist_name, $actualDuration);
+                if ($lyrics !== null) {
+                    $song->lrc_lyrics = $lyrics;
+                    $dirty = true;
+                }
             }
         }
 

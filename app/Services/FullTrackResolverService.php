@@ -116,7 +116,7 @@ class FullTrackResolverService
             }
 
             $outputTemplate = Storage::disk('public')->path("songs/{$song->slug}.%(ext)s");
-            $query = trim("{$song->artist_name} - {$song->title} official audio");
+            $query = trim("{$song->artist_name} - {$song->title} official audio lyrics");
 
             $result = Process::timeout(120)
                 ->env([

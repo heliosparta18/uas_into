@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Song;
+use App\Services\MetadataFetcherService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -135,4 +136,38 @@ test('artist info endpoint fetches wikipedia bio and deezer profile', function (
         ->assertJsonPath('artist.name', 'Bleachers')
         ->assertJsonPath('artist.genre', 'Indie Pop')
         ->assertJsonPath('artist.origin', 'New Jersey, AS');
+});
+
+test('lyric candidates endpoint returns duration-matched lrclib versions', function (): void {
+    Http::fake([
+        'https://lrclib.net/api/search*' => Http::response([
+            [
+                'id' => 101,
+                'trackName' => 'Style',
+                'artistName' => 'Taylor Swift',
+                'albumName' => '1989',
+                'duration' => 231,
+                'syncedLyrics' => "[00:05.00] Midnight\n[00:10.00] You come and pick me up",
+            ],
+            [
+                'id' => 102,
+                'trackName' => 'Style',
+                'artistName' => 'Taylor Swift',
+                'albumName' => '1989 (Live)',
+                'duration' => 260,
+                'syncedLyrics' => '[00:12.00] Midnight live',
+            ],
+        ]),
+    ]);
+
+    $response = $this->getJson('/dysa/lyrics/candidates?title=Style&artist=Taylor+Swift');
+
+    $response->assertOk()
+        ->assertJsonCount(2, 'candidates')
+        ->assertJsonPath('candidates.0.album_name', '1989');
+
+    $best = app(MetadataFetcherService::class)->fetchBestLrcCandidate('Style', 'Taylor Swift', 230.0);
+    expect($best)->not->toBeNull()
+        ->and($best['album_name'])->toBe('1989')
+        ->and($best['auto_offset'])->toBe(1.0);
 });

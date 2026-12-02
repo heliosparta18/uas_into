@@ -290,6 +290,20 @@ class PlayerController extends Controller
         return response()->json(['lrc_lyrics' => $lyrics]);
     }
 
+    public function lyricCandidates(Request $request, MetadataFetcherService $fetcher): JsonResponse
+    {
+        $title = trim($request->string('title')->toString());
+        $artist = trim($request->string('artist')->toString());
+
+        if ($title === '' || $artist === '') {
+            return response()->json(['candidates' => []]);
+        }
+
+        return response()->json([
+            'candidates' => $fetcher->searchLrcCandidates($title, $artist),
+        ]);
+    }
+
     /**
      * @return array<string, mixed>
      */

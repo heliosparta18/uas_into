@@ -117,6 +117,7 @@
         offsetDec: document.getElementById('lyric-offset-dec'),
         offsetInc: document.getElementById('lyric-offset-inc'),
         offsetVal: document.getElementById('lyric-offset-val'),
+        lyricSourceBtn: document.getElementById('lyric-source-btn'),
         shareQuoteBtn: document.getElementById('share-quote-btn'),
 
         rightCover: document.getElementById('right-cover'),
@@ -1801,12 +1802,21 @@
 
     function startVisualizerLoop() {
         const canvas = dom.visualizer;
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas ? canvas.getContext('2d') : null;
         const bins = new Uint8Array(32);
 
         const draw = () => {
             requestAnimationFrame(draw);
+
+            // 60fps high-precision lyric sync loop
+            if (state.isPlaying) {
+                const deck = currentDeck();
+                if (deck && !deck.paused) {
+                    updateLyricSync(deck.currentTime || 0);
+                }
+            }
+
+            if (!ctx || !canvas) return;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             if (!state.isPlaying) return;
 
@@ -1976,12 +1986,93 @@
             const line = e.target.closest('.lyric-line');
             const deck = currentDeck();
             if (line && deck && line.dataset.time !== undefined) {
-                deck.currentTime = Math.max(0, Number(line.dataset.time));
+                const song = getSongById(state.currentSongId);
+                const offset = parseFloat(song?.lyrics_offset) || 0;
+                deck.currentTime = Math.max(0, Number(line.dataset.time) - offset);
+                updateLyricSync(deck.currentTime);
             }
         });
 
-        dom.offsetDec?.addEventListener('click', () => adjustLyricOffset(-0.1));
-        dom.offsetInc?.addEventListener('click', () => adjustLyricOffset(0.1));
+        const wireHoldOffset = (btn, stepClick, stepHold) => {
+            if (!btn) return;
+            let holdDelay = null;
+            let holdInterval = null;
+            let didHold = false;
+
+            const startHold = () => {
+                didHold = false;
+                holdDelay = setTimeout(() => {
+                    didHold = true;
+                    adjustLyricOffset(stepHold);
+                    holdInterval = setInterval(() => adjustLyricOffset(stepHold), 120);
+                }, 350);
+            };
+            const stopHold = () => {
+                clearTimeout(holdDelay);
+                clearInterval(holdInterval);
+                holdDelay = null;
+                holdInterval = null;
+            };
+
+            btn.addEventListener('mousedown', startHold);
+            btn.addEventListener('touchstart', startHold, { passive: true });
+            ['mouseup', 'mouseleave', 'touchend', 'touchcancel'].forEach((ev) => btn.addEventListener(ev, stopHold));
+            btn.addEventListener('click', () => {
+                if (!didHold) adjustLyricOffset(stepClick);
+            });
+        };
+
+        wireHoldOffset(dom.offsetDec, -0.1, -0.5);
+        wireHoldOffset(dom.offsetInc, 0.1, 0.5);
+
+        dom.lyricSourceBtn?.addEventListener('click', async () => {
+            const song = getSongById(state.currentSongId);
+            if (!song || !dom.dynamicModal || !dom.dynamicModalTitle || !dom.dynamicModalBody) return;
+            dom.dynamicModalTitle.textContent = `Pilih Versi Lirik: ${song.title}`;
+            dom.dynamicModalBody.innerHTML = '<div style="font-size:12.5px;color:var(--text-secondary);">Mencari kandidat lirik di LRCLIB...</div>';
+            dom.dynamicModal.classList.add('is-open');
+
+            try {
+                const res = await apiFetch(`/dysa/lyrics/candidates?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist_name)}`);
+                const list = Array.isArray(res.candidates) ? res.candidates : [];
+                if (!list.length) {
+                    dom.dynamicModalBody.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);">Tidak ditemukan kandidat lirik alternatif untuk lagu ini.</div>';
+                    return;
+                }
+
+                dom.dynamicModalBody.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto;">` +
+                    list.map((c, idx) => `
+                        <button type="button" class="track-item" data-pick-lrc-idx="${idx}" style="border:var(--glass-border);background:var(--glass-bg-subtle);">
+                            <div class="library-meta">
+                                <div class="library-title">${esc(c.track_name)} — ${esc(c.artist_name)}</div>
+                                <div class="library-sub">Album: ${esc(c.album_name)} · Durasi: ${formatTime(c.duration)}</div>
+                            </div>
+                        </button>
+                    `).join('') +
+                    `</div>`;
+
+                dom.dynamicModalBody.querySelectorAll('[data-pick-lrc-idx]').forEach((btn) => {
+                    btn.addEventListener('click', async () => {
+                        const chosen = list[Number(btn.dataset.pickLrcIdx)];
+                        if (!chosen) return;
+                        song.lrc_lyrics = chosen.synced_lyrics;
+                        renderLyricsForSong(song);
+                        updateLyricSync(currentDeck()?.currentTime || 0);
+                        dom.dynamicModal.classList.remove('is-open');
+                        showToast(`Versi lirik "${chosen.album_name}" diterapkan`);
+                        if (song.id) {
+                            apiFetch(`/dysa/songs/${song.id}`, {
+                                method: 'PUT',
+                                body: JSON.stringify({ lrc_lyrics: chosen.synced_lyrics }),
+                            }).catch(() => {});
+                        }
+                    });
+                });
+            } catch (err) {
+                dom.dynamicModalBody.innerHTML = `<div style="font-size:12.5px;color:var(--danger-red);">${esc(err.message)}</div>`;
+            }
+        });
+
         dom.shareQuoteBtn?.addEventListener('click', openShareQuoteModal);
         dom.quoteLineSelect?.addEventListener('change', drawQuoteCanvas);
         dom.quoteDownloadBtn?.addEventListener('click', () => {
