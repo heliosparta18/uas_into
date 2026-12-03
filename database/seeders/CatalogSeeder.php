@@ -12,7 +12,7 @@ class CatalogSeeder extends Seeder
     {
         $this->call(DysaCatalogSeeder::class);
 
-        // Remove any random underground Audius or karaoke/cover tracks
+        // Remove any random underground Audius, karaoke/cover, or retired catalog tracks
         Song::query()
             ->where('file_path', 'like', '%audius.co%')
             ->orWhere('title', 'like', '%Karaoke%')
@@ -25,10 +25,9 @@ class CatalogSeeder extends Seeder
 
         $popularQueries = [
             'Nadhif Basalamah Bergema Sampai Selamanya',
-            'Banda Neira Sampai Jadi Debu',
-            'Tulus Hati-Hati di Jalan',
+            'Banda Neira Yang Patah Tumbuh Yang Hilang Berganti',
+            'Bleachers Merry Christmas I Miss You',
             'Hindia Evaluasi',
-            'Bernadya Satu Bulan',
             'James Arthur A Year Ago',
             'Katy Perry The One That Got Away',
             'Taylor Swift Style',
@@ -38,12 +37,15 @@ class CatalogSeeder extends Seeder
             'SZA Kill Bill',
             'Frank Ocean Pink + White',
             'Arctic Monkeys 505',
-            'Tame Impala The Less I Know The Better',
-            'LANY Malibu Nights',
+            'Bleachers Isimo',
+            'Neck Deep December',
             'Coldplay Sparks',
             'Billie Eilish Birds of a Feather',
-            'Sabrina Carpenter Espresso',
-            'Daniel Caesar Best Part',
+            'Cigarettes After Sex Cry',
+            'Lana Del Rey Doin Time',
+            'Justin Bieber Beauty And A Beat',
+            'Charlie Puth We Don\'t Talk Anymore',
+            'The Weeknd Timeless Playboi Carti',
         ];
 
         foreach ($popularQueries as $query) {
