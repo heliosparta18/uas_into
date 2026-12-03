@@ -14,6 +14,53 @@
     let wakeLockSentinel = null;
     const artworkDataUrlCache = new Map();
 
+    function extractDominantHexFromCanvas(ctx, width, height) {
+        try {
+            const data = ctx.getImageData(0, 0, width, height).data;
+            let rSum = 0;
+            let gSum = 0;
+            let bSum = 0;
+            let count = 0;
+            let bestVibrant = { r: 225, g: 75, b: 90, score: 0 };
+
+            for (let i = 0; i < data.length; i += 4 * 24) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                const max = Math.max(r, g, b);
+                const min = Math.min(r, g, b);
+                const sat = max === 0 ? 0 : (max - min) / max;
+                const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+                if (lum > 0.14 && lum < 0.88) {
+                    rSum += r;
+                    gSum += g;
+                    bSum += b;
+                    count += 1;
+                    const score = sat * (1 - Math.abs(lum - 0.5));
+                    if (score > bestVibrant.score) {
+                        bestVibrant = { r, g, b, score };
+                    }
+                }
+            }
+
+            let fr = bestVibrant.score > 0.18 ? bestVibrant.r : (count > 0 ? Math.round(rSum / count) : 225);
+            let fg = bestVibrant.score > 0.18 ? bestVibrant.g : (count > 0 ? Math.round(gSum / count) : 75);
+            let fb = bestVibrant.score > 0.18 ? bestVibrant.b : (count > 0 ? Math.round(bSum / count) : 90);
+
+            const lumFinal = (0.299 * fr + 0.587 * fg + 0.114 * fb) / 255;
+            if (lumFinal < 0.25) {
+                fr = Math.min(255, Math.round(fr + (255 - fr) * 0.35));
+                fg = Math.min(255, Math.round(fg + (255 - fg) * 0.35));
+                fb = Math.min(255, Math.round(fb + (255 - fb) * 0.35));
+            }
+            const toHex = (n) => n.toString(16).padStart(2, '0');
+            return `#${toHex(fr)}${toHex(fg)}${toHex(fb)}`;
+        } catch {
+            return '#E14B5A';
+        }
+    }
+
     async function getResizedArtworkDataUrl(rawCoverUrl, fallbackArtistUrl = '') {
         const cacheKey = `${rawCoverUrl || ''}|${fallbackArtistUrl || ''}`;
         if (artworkDataUrlCache.has(cacheKey)) {
@@ -60,42 +107,46 @@
                 ctx.drawImage(loadedImg, sx, sy, side, side, 0, 0, 512, 512);
             }
             const dataUrl = canvas.toDataURL('image/png');
-            artworkDataUrlCache.set(cacheKey, dataUrl);
-            return dataUrl;
+            const dominantHex = extractDominantHexFromCanvas(ctx, 512, 512);
+            const result = { dataUrl, dominantHex };
+            artworkDataUrlCache.set(cacheKey, result);
+            return result;
         } catch {
-            return '';
+            return { dataUrl: '', dominantHex: '#E14B5A' };
         }
     }
 
-    async function notifyNativeAudioState(song, playing) {
+    async function syncNativeMediaState(songOverride = null, playingOverride = null) {
+        const song = songOverride || getSongById(state.currentSongId) || state.activeOnlineTrack;
+        const playing = playingOverride !== null ? Boolean(playingOverride) : Boolean(state.isPlaying);
         const artistObj = song?.artist_name
             ? state.artists.find((a) => String(a.name || '').toLowerCase() === String(song.artist_name).toLowerCase())
             : null;
         const rawCover = song?.cover_url ? safeCover(song.cover_url) : '';
         const fallbackArtist = artistObj?.avatar_url ? safeCover(artistObj.avatar_url) : '';
-        const artworkBase64 = await getResizedArtworkDataUrl(rawCover, fallbackArtist);
+        const art = await getResizedArtworkDataUrl(rawCover, fallbackArtist);
 
         const deck = currentDeck();
-        const durationMs = deck && Number.isFinite(deck.duration) ? Math.round(deck.duration * 1000) : Math.round(Number(song?.duration_seconds || 0) * 1000);
+        const durationMs = deck && Number.isFinite(deck.duration) && deck.duration > 0
+            ? Math.round(deck.duration * 1000)
+            : Math.round(Number(song?.duration_seconds || 0) * 1000);
         const positionMs = deck && Number.isFinite(deck.currentTime) ? Math.round(deck.currentTime * 1000) : 0;
+        const isLiked = Boolean(song?.id && state.likedIds.has(Number(song.id)));
 
         try {
-            if (window.DysaNativeAudio && typeof window.DysaNativeAudio.updateMediaState === 'function') {
-                window.DysaNativeAudio.updateMediaState(JSON.stringify({
+            if (window.DysaMediaBridge && typeof window.DysaMediaBridge.syncState === 'function') {
+                window.DysaMediaBridge.syncState(JSON.stringify({
                     title: String(song?.title || 'DYSA'),
                     artist: String(song?.artist_name || 'Dynamic Yield Streaming Audio'),
-                    album: String(song?.album_name || 'DYSA'),
-                    isPlaying: Boolean(playing),
+                    album: String(song?.album_name || 'DYSA Audio'),
+                    isPlaying: playing,
+                    isLiked,
+                    repeatMode: state.repeatMode || 'off',
                     durationMs,
                     positionMs,
-                    artworkBase64,
+                    artworkBase64: art.dataUrl || '',
+                    dominantColorHex: art.dominantHex || '#E14B5A',
                 }));
-            } else if (window.DysaNativeAudio && typeof window.DysaNativeAudio.updateState === 'function') {
-                window.DysaNativeAudio.updateState(
-                    String(song?.title || 'DYSA'),
-                    String(song?.artist_name || 'Dynamic Yield Streaming Audio'),
-                    Boolean(playing)
-                );
             }
         } catch {}
 
@@ -108,6 +159,10 @@
             wakeLockSentinel.release().catch(() => {});
             wakeLockSentinel = null;
         }
+    }
+
+    function notifyNativeAudioState(song, playing) {
+        syncNativeMediaState(song, playing);
     }
     const OFFLINE_STORAGE_KEY = 'dysa_offline_state_v1';
 
@@ -1364,6 +1419,7 @@
             updateLikeUI();
             renderSidebarList();
             syncPipState();
+            syncNativeMediaState();
         } catch (err) {
             showToast(err.message);
         }
@@ -2465,11 +2521,11 @@
         const artistObj = song?.artist_name
             ? state.artists.find((a) => String(a.name || '').toLowerCase() === String(song.artist_name).toLowerCase())
             : null;
-        const dataUrl = await getResizedArtworkDataUrl(
+        const art = await getResizedArtworkDataUrl(
             song?.cover_url ? safeCover(song.cover_url) : '',
             artistObj?.avatar_url ? safeCover(artistObj.avatar_url) : ''
         );
-        const artworkSrc = dataUrl || safeCover(song.cover_url);
+        const artworkSrc = art?.dataUrl || safeCover(song.cover_url);
         navigator.mediaSession.metadata = new MediaMetadata({
             title: song.title,
             artist: song.artist_name,
@@ -2558,6 +2614,27 @@
         deckEl.addEventListener('loadedmetadata', () => {
             if (state.activeDeck === deckName && dom.durationTime && Number.isFinite(deckEl.duration)) {
                 dom.durationTime.textContent = formatTime(deckEl.duration);
+                syncNativeMediaState();
+            }
+        });
+        deckEl.addEventListener('seeked', () => {
+            if (state.activeDeck === deckName) {
+                syncNativeMediaState();
+            }
+        });
+        deckEl.addEventListener('play', () => {
+            if (state.activeDeck === deckName) {
+                syncNativeMediaState();
+            }
+        });
+        deckEl.addEventListener('playing', () => {
+            if (state.activeDeck === deckName) {
+                syncNativeMediaState();
+            }
+        });
+        deckEl.addEventListener('pause', () => {
+            if (state.activeDeck === deckName) {
+                syncNativeMediaState();
             }
         });
         deckEl.addEventListener('durationchange', () => {
@@ -2640,16 +2717,19 @@
             showToast(state.shuffle ? 'Shuffle aktif' : 'Shuffle mati');
         });
 
-        dom.repeatBtn?.addEventListener('click', () => {
+        const cycleRepeatMode = () => {
             const order = ['off', 'all', 'one'];
             state.repeatMode = order[(order.indexOf(state.repeatMode) + 1) % order.length];
-            dom.repeatBtn.classList.toggle('is-active', state.repeatMode !== 'off');
+            dom.repeatBtn?.classList.toggle('is-active', state.repeatMode !== 'off');
             if (dom.repeatBadge) {
                 dom.repeatBadge.style.display = state.repeatMode === 'one' ? 'block' : 'none';
             }
             syncPipState();
+            syncNativeMediaState();
             showToast(`Repeat: ${state.repeatMode.toUpperCase()}`);
-        });
+        };
+        dom.repeatBtn?.addEventListener('click', cycleRepeatMode);
+        window.__dysaCycleRepeat = cycleRepeatMode;
 
         dom.muteBtn?.addEventListener('click', () => {
             state.muted = !state.muted;
@@ -3485,20 +3565,41 @@
         }
     }
 
-    window.dysaHandleRemoteCommand = (cmd) => {
+    window.dysaNativeMediaControl = (action, value = 0) => {
         const deck = currentDeck();
-        if (cmd === 'play') {
+        if (action === 'play') {
             if (deck && deck.paused) togglePlay();
-        } else if (cmd === 'pause') {
+            else if (!deck?.src && state.songs.length > 0) loadSong(state.songs[0].id, true);
+        } else if (action === 'pause') {
             if (deck && !deck.paused) togglePlay();
-        } else if (cmd === 'toggle' || cmd === 'togglePlay') {
+        } else if (action === 'toggle' || action === 'togglePlay') {
             togglePlay();
-        } else if (cmd === 'next' || cmd === 'playNext') {
+        } else if (action === 'next' || action === 'playNext') {
             playNext(false);
-        } else if (cmd === 'prev' || cmd === 'playPrev') {
+        } else if (action === 'prev' || action === 'playPrev') {
             playPrev();
+        } else if (action === 'seek') {
+            if (deck && Number.isFinite(Number(value))) {
+                const targetSec = Math.max(0, Math.min(deck.duration || 0, Number(value) / 1000));
+                deck.currentTime = targetSec;
+                syncNativeMediaState();
+            }
+        } else if (action === 'like') {
+            toggleLike(state.currentSongId);
+        } else if (action === 'repeat') {
+            window.__dysaCycleRepeat?.();
+        } else if (action === 'open_soundlab') {
+            dom.eqModal?.classList.add('is-open');
         }
     };
+
+    window.dysaHandleRemoteCommand = (cmd) => window.dysaNativeMediaControl(cmd, 0);
+
+    setInterval(() => {
+        if (state.isPlaying) {
+            syncNativeMediaState();
+        }
+    }, 1500);
 
     window.__DYSA_MEDIA__ = {
         togglePlay,
