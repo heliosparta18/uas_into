@@ -3,8 +3,12 @@ package com.dysa.audio;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
@@ -58,6 +62,7 @@ public class MainActivity extends BridgeActivity {
             WebView webView = getBridge().getWebView();
             webView.onResume();
             webView.resumeTimers();
+            webView.dispatchWindowVisibilityChanged(View.VISIBLE);
         }
     }
 
@@ -68,6 +73,7 @@ public class MainActivity extends BridgeActivity {
             WebView webView = getBridge().getWebView();
             webView.onResume();
             webView.resumeTimers();
+            webView.dispatchWindowVisibilityChanged(View.VISIBLE);
         }
     }
 
@@ -121,7 +127,19 @@ public class MainActivity extends BridgeActivity {
         intent.putExtra(DysaMediaPlaybackService.EXTRA_DURATION_MS, durationMs);
         intent.putExtra(DysaMediaPlaybackService.EXTRA_POSITION_MS, positionMs);
         if (artworkBase64 != null && !artworkBase64.isEmpty()) {
-            intent.putExtra(DysaMediaPlaybackService.EXTRA_ARTWORK_BASE64, artworkBase64);
+            try {
+                String clean = artworkBase64;
+                int commaIdx = clean.indexOf(',');
+                if (commaIdx >= 0) {
+                    clean = clean.substring(commaIdx + 1);
+                }
+                byte[] bytes = Base64.decode(clean, Base64.DEFAULT);
+                Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (bmp != null) {
+                    DysaMediaPlaybackService.pendingArtworkBitmap = bmp;
+                }
+            } catch (Exception ignored) {
+            }
         }
         if (dominantColorHex != null && !dominantColorHex.isEmpty()) {
             intent.putExtra(DysaMediaPlaybackService.EXTRA_DOMINANT_COLOR, dominantColorHex);

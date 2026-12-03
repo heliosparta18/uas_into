@@ -52,6 +52,8 @@ public class DysaMediaPlaybackService extends Service {
     public static final String EXTRA_ARTWORK_BASE64 = "artwork_base64";
     public static final String EXTRA_DOMINANT_COLOR = "dominant_color_hex";
 
+    public static volatile Bitmap pendingArtworkBitmap = null;
+
     private MediaSessionCompat mediaSession;
     private PowerManager.WakeLock wakeLock;
     private AudioManager audioManager;
@@ -181,12 +183,16 @@ public class DysaMediaPlaybackService extends Service {
                 currentDurationMs = Math.max(0L, intent.getLongExtra(EXTRA_DURATION_MS, 0L));
                 currentPositionMs = Math.max(0L, intent.getLongExtra(EXTRA_POSITION_MS, 0L));
 
-                String b64 = intent.getStringExtra(EXTRA_ARTWORK_BASE64);
-                Bitmap decoded = decodeArtworkBitmap(b64);
-                if (decoded != null) {
-                    currentArtworkBitmap = decoded;
-                } else if (currentArtworkBitmap == null) {
-                    currentArtworkBitmap = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
+                if (pendingArtworkBitmap != null) {
+                    currentArtworkBitmap = pendingArtworkBitmap;
+                } else {
+                    String b64 = intent.getStringExtra(EXTRA_ARTWORK_BASE64);
+                    Bitmap decoded = decodeArtworkBitmap(b64);
+                    if (decoded != null) {
+                        currentArtworkBitmap = decoded;
+                    } else if (currentArtworkBitmap == null) {
+                        currentArtworkBitmap = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
+                    }
                 }
 
                 String dominantHex = intent.getStringExtra(EXTRA_DOMINANT_COLOR);
@@ -401,6 +407,7 @@ public class DysaMediaPlaybackService extends Service {
             .setSubText(currentAlbum)
             .setContentIntent(contentIntent)
             .setOngoing(currentIsPlaying)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setColor(currentDominantColor)
             .setColorized(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

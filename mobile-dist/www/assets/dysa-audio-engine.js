@@ -106,15 +106,17 @@
                 const sy = Math.floor((ih - side) / 2);
                 ctx.drawImage(loadedImg, sx, sy, side, side, 0, 0, 512, 512);
             }
-            const dataUrl = canvas.toDataURL('image/png');
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
             const dominantHex = extractDominantHexFromCanvas(ctx, 512, 512);
-            const result = { dataUrl, dominantHex };
+            const result = { dataUrl, dominantHex, key: cacheKey };
             artworkDataUrlCache.set(cacheKey, result);
             return result;
         } catch {
             return { dataUrl: '', dominantHex: '#E14B5A' };
         }
     }
+
+    let lastSentArtworkKey = '';
 
     async function syncNativeMediaState(songOverride = null, playingOverride = null) {
         const song = songOverride || getSongById(state.currentSongId) || state.activeOnlineTrack;
@@ -125,6 +127,10 @@
         const rawCover = song?.cover_url ? safeCover(song.cover_url) : '';
         const fallbackArtist = artistObj?.avatar_url ? safeCover(artistObj.avatar_url) : '';
         const art = await getResizedArtworkDataUrl(rawCover, fallbackArtist);
+        const shouldSendArtwork = Boolean(art?.dataUrl && art?.key !== lastSentArtworkKey);
+        if (shouldSendArtwork) {
+            lastSentArtworkKey = art.key;
+        }
 
         const deck = currentDeck();
         const durationMs = deck && Number.isFinite(deck.duration) && deck.duration > 0
@@ -144,7 +150,7 @@
                     repeatMode: state.repeatMode || 'off',
                     durationMs,
                     positionMs,
-                    artworkBase64: art.dataUrl || '',
+                    artworkBase64: shouldSendArtwork ? art.dataUrl : '',
                     dominantColorHex: art.dominantHex || '#E14B5A',
                 }));
             }
