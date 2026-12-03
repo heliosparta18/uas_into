@@ -101,6 +101,14 @@
 
             <!-- Tab 2: 10-Band EQ -->
             <div class="soundlab-pane" data-soundlab-pane="eq">
+                <div class="eq-preset-pills" id="eq-preset-pills" role="group" aria-label="Preset EQ Cepat">
+                    <button type="button" class="mobile-pill-btn is-active" data-eq-preset="Flat">Flat</button>
+                    <button type="button" class="mobile-pill-btn" data-eq-preset="Bass Boost">Bass Boost</button>
+                    <button type="button" class="mobile-pill-btn" data-eq-preset="Vocal Booster">Vocal Clarity</button>
+                    <button type="button" class="mobile-pill-btn" data-eq-preset="Acoustic">Acoustic</button>
+                    <button type="button" class="mobile-pill-btn" data-eq-preset="Electronic">Club</button>
+                    <button type="button" class="mobile-pill-btn" data-eq-preset="Late Night">Late Night</button>
+                </div>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
                     <label for="eq-preset-select">Preset EQ:</label>
                     <select id="eq-preset-select" class="sort-select">

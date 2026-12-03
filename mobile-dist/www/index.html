@@ -140,6 +140,14 @@
     </div>
 </section>
                 <section class="view-section" id="view-home" aria-label="Beranda Explore">
+    <div class="mobile-filter-pills" id="mobile-filter-pills" aria-label="Filter Beranda">
+        <span class="mobile-home-avatar" id="mobile-home-avatar">D</span>
+        <button type="button" class="mobile-pill-btn is-active" data-home-filter="all">Semua</button>
+        <button type="button" class="mobile-pill-btn" data-home-filter="music">Musik</button>
+        <button type="button" class="mobile-pill-btn" data-home-filter="liked">Liked Songs</button>
+        <button type="button" class="mobile-pill-btn" data-home-filter="playlists">Playlist</button>
+        <button type="button" class="mobile-pill-btn" data-home-filter="artists">Artis</button>
+    </div>
     <h1 class="home-greeting" id="home-greeting">Selamat Datang di DYSA</h1>
     <h2 class="section-heading" style="margin-bottom:10px;">Akses Cepat Koleksi</h2>
     <div class="home-quick-grid" id="home-quick-grid"></div>
@@ -339,10 +347,11 @@
 </footer>
 
         <nav class="glass-panel mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Navigasi Mobile">
-            <button type="button" class="mobile-nav-btn" data-mobile-nav="home">Home</button>
+            <button type="button" class="mobile-nav-btn is-active" data-mobile-nav="home">Home</button>
+            <button type="button" class="mobile-nav-btn" data-mobile-nav="search">Cari</button>
             <button type="button" class="mobile-nav-btn" data-mobile-nav="library">Koleksi</button>
-            <button type="button" class="mobile-nav-btn is-active" data-mobile-nav="lyrics">Lirik</button>
             <button type="button" class="mobile-nav-btn" data-mobile-nav="soundlab">Sound Lab</button>
+            <button type="button" class="mobile-nav-btn" data-mobile-nav="create">+ Buat</button>
         </nav>
     </div>
 
@@ -450,6 +459,14 @@
 
             <!-- Tab 2: 10-Band EQ -->
             <div class="soundlab-pane" data-soundlab-pane="eq">
+                <div class="eq-preset-pills" id="eq-preset-pills" role="group" aria-label="Preset EQ Cepat">
+                    <button type="button" class="mobile-pill-btn is-active" data-eq-preset="Flat">Flat</button>
+                    <button type="button" class="mobile-pill-btn" data-eq-preset="Bass Boost">Bass Boost</button>
+                    <button type="button" class="mobile-pill-btn" data-eq-preset="Vocal Booster">Vocal Clarity</button>
+                    <button type="button" class="mobile-pill-btn" data-eq-preset="Acoustic">Acoustic</button>
+                    <button type="button" class="mobile-pill-btn" data-eq-preset="Electronic">Club</button>
+                    <button type="button" class="mobile-pill-btn" data-eq-preset="Late Night">Late Night</button>
+                </div>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
                     <label for="eq-preset-select">Preset EQ:</label>
                     <select id="eq-preset-select" class="sort-select">

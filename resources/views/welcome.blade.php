@@ -23,10 +23,11 @@
         @include('components.player-bar')
 
         <nav class="glass-panel mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Navigasi Mobile">
-            <button type="button" class="mobile-nav-btn" data-mobile-nav="home">Home</button>
+            <button type="button" class="mobile-nav-btn is-active" data-mobile-nav="home">Home</button>
+            <button type="button" class="mobile-nav-btn" data-mobile-nav="search">Cari</button>
             <button type="button" class="mobile-nav-btn" data-mobile-nav="library">Koleksi</button>
-            <button type="button" class="mobile-nav-btn is-active" data-mobile-nav="lyrics">Lirik</button>
             <button type="button" class="mobile-nav-btn" data-mobile-nav="soundlab">Sound Lab</button>
+            <button type="button" class="mobile-nav-btn" data-mobile-nav="create">+ Buat</button>
         </nav>
     </div>
 

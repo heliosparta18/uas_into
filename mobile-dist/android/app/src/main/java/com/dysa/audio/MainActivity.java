@@ -18,6 +18,7 @@ import org.json.JSONObject;
 import java.lang.ref.WeakReference;
 
 public class MainActivity extends BridgeActivity {
+    public static boolean isAudioPlaying = false;
     private static WeakReference<MainActivity> instanceRef = new WeakReference<>(null);
     private volatile boolean isMediaPlaying = false;
     private boolean serviceStarted = false;
@@ -84,6 +85,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void pushServiceUpdate(String title, String artist, String album, boolean playing, long durationMs, long positionMs, String artworkBase64) {
+        isAudioPlaying = playing;
         isMediaPlaying = playing;
         if (!playing && !serviceStarted) {
             return;

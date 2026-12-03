@@ -1585,8 +1585,8 @@
             return;
         }
 
-        dom.playlistBox.innerHTML = pool.map((s) => `
-            <button type="button" class="track-item ${Number(s.id) === state.currentSongId ? 'is-active' : ''}" data-song-id="${s.id}">
+        dom.playlistBox.innerHTML = pool.map((s, idx) => `
+            <button type="button" class="track-item song-item ${Number(s.id) === state.currentSongId ? 'is-active' : ''}" data-song-id="${s.id}" data-song-index="${idx}">
                 <img class="track-item-cover" src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
                 <div class="library-meta">
                     <div class="library-title">${esc(s.title)}</div>
@@ -2990,18 +2990,28 @@
         document.querySelectorAll('.vibe-card').forEach((card) => {
             card.addEventListener('click', () => applyVibePreset(card.dataset.vibe));
         });
-        dom.eqPresetSelect?.addEventListener('change', (e) => {
-            const vals = EQ_PRESETS[e.target.value] || EQ_PRESETS.Flat;
+        const applyEqPreset = (presetName) => {
+            const vals = EQ_PRESETS[presetName] || EQ_PRESETS.Flat;
             ensureAudioGraph(true);
+            if (dom.eqPresetSelect) dom.eqPresetSelect.value = presetName;
+            document.querySelectorAll('#eq-preset-pills [data-eq-preset]').forEach((b) => {
+                b.classList.toggle('is-active', b.dataset.eqPreset === presetName);
+            });
+            try { localStorage.setItem('dysa_eq_preset_v1', presetName); } catch {}
             vals.forEach((v, i) => {
                 const slider = dom.eqBandsGrid?.querySelector(`[data-eq-band="${i}"]`);
                 const lbl = document.getElementById(`eq-val-${i}`);
                 if (slider) slider.value = String(v);
                 if (lbl) lbl.textContent = `${v > 0 ? '+' : ''}${v}dB`;
-                if (dsp.eqFilters[i]) {
+                if (dsp.eqFilters[i] && dsp.ctx) {
                     dsp.eqFilters[i].gain.setTargetAtTime(v, dsp.ctx.currentTime, 0.03);
                 }
             });
+        };
+        dom.eqPresetSelect?.addEventListener('change', (e) => applyEqPreset(e.target.value));
+        document.getElementById('eq-preset-pills')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-eq-preset]');
+            if (btn) applyEqPreset(btn.dataset.eqPreset);
         });
         dom.reverbWetRange?.addEventListener('input', (e) => {
             state.reverbWet = Number(e.target.value);
@@ -3314,9 +3324,25 @@
         });
 
         leftSidebarEl?.addEventListener('click', (e) => {
-            if (window.innerWidth <= 768 && e.target.closest('.track-item, .song-item, .playlist-item, [data-open-artist], [data-open-playlist], #liked-songs-btn')) {
+            const songEl = e.target.closest('[data-song-id], .song-item');
+            if (songEl) {
+                e.preventDefault();
                 e.stopPropagation();
-                setTimeout(() => closeMobileDrawers(), 60);
+                const songId = songEl.dataset.songId || songEl.getAttribute('data-id');
+                const songIndex = songEl.dataset.songIndex;
+                if (songId) {
+                    loadSong(Number(songId), true);
+                } else if (songIndex !== undefined && state.songs[Number(songIndex)]) {
+                    loadSong(state.songs[Number(songIndex)].id, true);
+                }
+                if (window.innerWidth <= 768) {
+                    setTimeout(() => closeMobileDrawers(), 80);
+                }
+                return;
+            }
+            if (window.innerWidth <= 768 && e.target.closest('.track-item, .playlist-item, [data-open-artist], [data-open-playlist], #liked-songs-btn')) {
+                e.stopPropagation();
+                setTimeout(() => closeMobileDrawers(), 80);
             }
         });
 
@@ -3343,12 +3369,45 @@
             closeMobileDrawers();
             if (target === 'home') {
                 setView('home');
+            } else if (target === 'search') {
+                setView('search');
+                setTimeout(() => dom.searchInput?.focus(), 120);
             } else if (target === 'lyrics') {
                 setView('now-playing');
             } else if (target === 'library') {
                 openLeftDrawer();
             } else if (target === 'soundlab') {
                 dom.eqModal?.classList.add('is-open');
+            } else if (target === 'create') {
+                openCreatePlaylistModal();
+            }
+        });
+
+        const mobileAvatar = document.getElementById('mobile-home-avatar');
+        if (mobileAvatar && state.profile?.name) {
+            mobileAvatar.textContent = String(state.profile.name).charAt(0).toUpperCase();
+        }
+        document.getElementById('mobile-filter-pills')?.addEventListener('click', (e) => {
+            const pill = e.target.closest('[data-home-filter]');
+            if (!pill) return;
+            const filter = pill.dataset.homeFilter;
+            document.querySelectorAll('#mobile-filter-pills [data-home-filter]').forEach((p) => p.classList.toggle('is-active', p === pill));
+            if (filter === 'liked') {
+                state.activePlaylistTab = 'liked';
+                renderSidebarList();
+                openLeftDrawer();
+            } else if (filter === 'playlists') {
+                state.sidebarFilter = 'all';
+                renderSidebarList();
+                openLeftDrawer();
+            } else if (filter === 'artists') {
+                state.sidebarFilter = 'artists';
+                renderSidebarList();
+                openLeftDrawer();
+            } else {
+                state.activePlaylistTab = 'all';
+                state.sidebarFilter = 'all';
+                renderHomeView();
             }
         });
 
