@@ -735,8 +735,12 @@
             node.classList.toggle('is-far', idx !== active && dist > 2);
         });
 
-        if (active >= 0 && nodes[active] && state.activeView === 'now-playing') {
-            nodes[active].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (active >= 0 && nodes[active] && state.activeView === 'now-playing' && dom.lyricsStage) {
+            const targetNode = nodes[active];
+            requestAnimationFrame(() => {
+                const top = targetNode.offsetTop - (dom.lyricsStage.clientHeight / 2) + (targetNode.offsetHeight / 2);
+                dom.lyricsStage.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+            });
         }
 
         if (dom.rightLyricsPreview) {
@@ -809,7 +813,7 @@
 
         updateNowPlayingUI(song);
         renderLyricsForSong(song);
-        renderSidebarList();
+        updateActiveTrackHighlight();
         renderQueueDrawer();
         updateMediaSession(song);
         syncPipState();
@@ -1056,12 +1060,22 @@
         }
     }
 
+    function updateActiveTrackHighlight() {
+        document.querySelectorAll('#playlist-box [data-song-id]').forEach((el) => {
+            el.classList.toggle('is-active', Number(el.dataset.songId) === Number(state.currentSongId));
+        });
+    }
+
     function updateNowPlayingUI(song) {
         const cover = safeCover(song.cover_url);
         [dom.playerCover, dom.heroCover, dom.rightCover].forEach((img) => {
             if (!img) return;
-            img.src = cover;
-            img.onerror = () => { img.src = FALLBACK_COVER; };
+            if (img.getAttribute('src') !== cover) {
+                img.classList.add('cover-updating');
+                img.src = cover;
+                img.onerror = () => { img.src = FALLBACK_COVER; };
+                requestAnimationFrame(() => requestAnimationFrame(() => img.classList.remove('cover-updating')));
+            }
         });
         if (dom.playerTitle) dom.playerTitle.textContent = song.title;
         if (dom.playerArtistBtn) dom.playerArtistBtn.textContent = song.artist_name;
@@ -1091,7 +1105,8 @@
         updateLikeUI();
     }
 
-    function setView(viewName, pushHistory = true) {
+    function setView(viewName, pushHistory = true, direction = 'auto') {
+        const prevView = state.activeView;
         state.activeView = viewName;
         if (pushHistory && state.navStack[state.navIndex] !== viewName) {
             state.navStack = state.navStack.slice(0, state.navIndex + 1);
@@ -1099,8 +1114,24 @@
             state.navIndex = state.navStack.length - 1;
         }
 
+        const enterClass = direction === 'back'
+            ? 'dysa-view-enter-back'
+            : direction === 'fwd'
+                ? 'dysa-view-enter-fwd'
+                : 'dysa-view-enter';
+
         document.querySelectorAll('.view-section').forEach((sec) => {
-            sec.classList.toggle('is-active', sec.id === `view-${viewName}`);
+            const isTarget = sec.id === `view-${viewName}`;
+            sec.classList.remove('dysa-view-enter', 'dysa-view-enter-back', 'dysa-view-enter-fwd', 'dysa-view-active');
+            sec.classList.toggle('is-active', isTarget);
+            if (isTarget) {
+                if (prevView !== viewName) {
+                    sec.classList.add(enterClass);
+                    requestAnimationFrame(() => requestAnimationFrame(() => sec.classList.add('dysa-view-active')));
+                } else {
+                    sec.classList.add('dysa-view-active');
+                }
+            }
         });
 
         if (dom.workspace) {
@@ -1275,8 +1306,8 @@
         }
 
         if (dom.homeTracksGrid) {
-            dom.homeTracksGrid.innerHTML = state.songs.map((s) => `
-                <button type="button" class="media-card" data-song-id="${s.id}">
+            dom.homeTracksGrid.innerHTML = state.songs.map((s, idx) => `
+                <button type="button" class="media-card is-stagger-in" style="--stagger-i:${Math.min(idx, 12)}" data-song-id="${s.id}">
                     <div class="media-card-cover-wrap">
                         <img src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
                         <span class="media-card-play">${SVG.play}</span>
@@ -1476,7 +1507,7 @@
             dom.plFilterInput.oninput = (e) => renderRows(e.target.value);
         }
         renderRows();
-        setView('playlist-detail');
+        setView('playlist-detail', true, 'fwd');
     }
 
     function openAlbumDetail(albumName, artistName = '') {
@@ -1523,7 +1554,7 @@
                 </div>
             `).join('')}</div>`;
         }
-        setView('album-detail');
+        setView('album-detail', true, 'fwd');
     }
 
     function openArtistDetail(artistName) {
@@ -1624,7 +1655,7 @@
             `).join('');
         }
 
-        setView('artist-detail');
+        setView('artist-detail', true, 'fwd');
 
         if (!artist.id || !artist.bio || artist.bio.includes('katalog')) {
             apiFetch(`/dysa/artist/info?name=${encodeURIComponent(artistName)}`)
@@ -2358,13 +2389,13 @@
         dom.navBackBtn?.addEventListener('click', () => {
             if (state.navIndex > 0) {
                 state.navIndex -= 1;
-                setView(state.navStack[state.navIndex], false);
+                setView(state.navStack[state.navIndex], false, 'back');
             }
         });
         dom.navFwdBtn?.addEventListener('click', () => {
             if (state.navIndex < state.navStack.length - 1) {
                 state.navIndex += 1;
-                setView(state.navStack[state.navIndex], false);
+                setView(state.navStack[state.navIndex], false, 'fwd');
             }
         });
         dom.playerArtistBtn?.addEventListener('click', () => {
