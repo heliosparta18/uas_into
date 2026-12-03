@@ -1,4 +1,4 @@
-<aside class="glass-panel sidebar-left" aria-label="Koleksi dan daftar lagu">
+<aside id="left-sidebar" class="glass-panel sidebar-left" aria-label="Koleksi dan daftar lagu">
     <div class="sidebar-head">
         <h2 class="section-heading">Koleksi</h2>
         <div style="display:flex;align-items:center;gap:6px;">

@@ -12,10 +12,85 @@
     const isCapacitorNative = Boolean(window.Capacitor?.isNativePlatform?.())
         || /wv|Android.*Version\/[\d.]+/i.test(navigator.userAgent);
     let wakeLockSentinel = null;
+    const artworkDataUrlCache = new Map();
 
-    function notifyNativeAudioState(song, playing) {
+    async function getResizedArtworkDataUrl(rawCoverUrl, fallbackArtistUrl = '') {
+        const cacheKey = `${rawCoverUrl || ''}|${fallbackArtistUrl || ''}`;
+        if (artworkDataUrlCache.has(cacheKey)) {
+            return artworkDataUrlCache.get(cacheKey);
+        }
+
+        const candidates = [
+            rawCoverUrl,
+            fallbackArtistUrl,
+            isStandalone ? './assets/brand/apple-touch-icon.png' : '/images/brand/apple-touch-icon.png',
+        ].filter((u) => typeof u === 'string' && u.trim() !== '' && !u.startsWith('data:image/svg'));
+
+        const loadImage = (src) => new Promise((resolve, reject) => {
+            const img = new Image();
+            if (!src.startsWith('data:') && !src.startsWith('./') && !src.startsWith('/')) {
+                img.crossOrigin = 'anonymous';
+            }
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error('Image load failed'));
+            img.src = src;
+        });
+
+        let loadedImg = null;
+        for (const src of candidates) {
+            try {
+                loadedImg = await loadImage(src);
+                break;
+            } catch {}
+        }
+
         try {
-            if (window.DysaNativeAudio && typeof window.DysaNativeAudio.updateState === 'function') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#121216';
+            ctx.fillRect(0, 0, 512, 512);
+            if (loadedImg && loadedImg.naturalWidth > 0 && loadedImg.naturalHeight > 0) {
+                const iw = loadedImg.naturalWidth;
+                const ih = loadedImg.naturalHeight;
+                const side = Math.min(iw, ih);
+                const sx = Math.floor((iw - side) / 2);
+                const sy = Math.floor((ih - side) / 2);
+                ctx.drawImage(loadedImg, sx, sy, side, side, 0, 0, 512, 512);
+            }
+            const dataUrl = canvas.toDataURL('image/png');
+            artworkDataUrlCache.set(cacheKey, dataUrl);
+            return dataUrl;
+        } catch {
+            return '';
+        }
+    }
+
+    async function notifyNativeAudioState(song, playing) {
+        const artistObj = song?.artist_name
+            ? state.artists.find((a) => String(a.name || '').toLowerCase() === String(song.artist_name).toLowerCase())
+            : null;
+        const rawCover = song?.cover_url ? safeCover(song.cover_url) : '';
+        const fallbackArtist = artistObj?.avatar_url ? safeCover(artistObj.avatar_url) : '';
+        const artworkBase64 = await getResizedArtworkDataUrl(rawCover, fallbackArtist);
+
+        const deck = currentDeck();
+        const durationMs = deck && Number.isFinite(deck.duration) ? Math.round(deck.duration * 1000) : Math.round(Number(song?.duration_seconds || 0) * 1000);
+        const positionMs = deck && Number.isFinite(deck.currentTime) ? Math.round(deck.currentTime * 1000) : 0;
+
+        try {
+            if (window.DysaNativeAudio && typeof window.DysaNativeAudio.updateMediaState === 'function') {
+                window.DysaNativeAudio.updateMediaState(JSON.stringify({
+                    title: String(song?.title || 'DYSA'),
+                    artist: String(song?.artist_name || 'Dynamic Yield Streaming Audio'),
+                    album: String(song?.album_name || 'DYSA'),
+                    isPlaying: Boolean(playing),
+                    durationMs,
+                    positionMs,
+                    artworkBase64,
+                }));
+            } else if (window.DysaNativeAudio && typeof window.DysaNativeAudio.updateState === 'function') {
                 window.DysaNativeAudio.updateState(
                     String(song?.title || 'DYSA'),
                     String(song?.artist_name || 'Dynamic Yield Streaming Audio'),
@@ -23,6 +98,7 @@
                 );
             }
         } catch {}
+
         if (playing && 'wakeLock' in navigator && !wakeLockSentinel) {
             navigator.wakeLock.request('screen').then((s) => {
                 wakeLockSentinel = s;
@@ -1306,6 +1382,11 @@
         if (dom.playBtn) {
             dom.playBtn.innerHTML = state.isPlaying ? SVG.pause : SVG.play;
         }
+        [dom.playerCover, dom.heroCover, dom.rightCover].forEach((img) => {
+            if (!img) return;
+            img.classList.add('dysa-spinning-disc');
+            img.classList.toggle('is-playing', Boolean(state.isPlaying));
+        });
         const activeSong = getSongById(state.currentSongId) || state.activeOnlineTrack;
         if ('mediaSession' in navigator) {
             navigator.mediaSession.playbackState = state.isPlaying ? 'playing' : 'paused';
@@ -1363,6 +1444,8 @@
         const cover = safeCover(song.cover_url);
         [dom.playerCover, dom.heroCover, dom.rightCover].forEach((img) => {
             if (!img) return;
+            img.classList.add('dysa-spinning-disc');
+            img.classList.toggle('is-playing', Boolean(state.isPlaying));
             if (img.getAttribute('src') !== cover) {
                 img.classList.add('cover-updating');
                 img.src = cover;
@@ -2377,13 +2460,21 @@
     // =========================================================================
     // MEDIA SESSION, VISUALIZER & EVENT WIRING
     // =========================================================================
-    function updateMediaSession(song) {
+    async function updateMediaSession(song) {
         if (!('mediaSession' in navigator)) return;
+        const artistObj = song?.artist_name
+            ? state.artists.find((a) => String(a.name || '').toLowerCase() === String(song.artist_name).toLowerCase())
+            : null;
+        const dataUrl = await getResizedArtworkDataUrl(
+            song?.cover_url ? safeCover(song.cover_url) : '',
+            artistObj?.avatar_url ? safeCover(artistObj.avatar_url) : ''
+        );
+        const artworkSrc = dataUrl || safeCover(song.cover_url);
         navigator.mediaSession.metadata = new MediaMetadata({
             title: song.title,
             artist: song.artist_name,
             album: song.album_name || 'DYSA',
-            artwork: [{ src: safeCover(song.cover_url), sizes: '512x512', type: 'image/jpeg' }],
+            artwork: [{ src: artworkSrc, sizes: '512x512', type: 'image/png' }],
         });
         navigator.mediaSession.setActionHandler('play', togglePlay);
         navigator.mediaSession.setActionHandler('pause', togglePlay);
@@ -3175,20 +3266,38 @@
             }
         });
 
-        // Mobile Slide-Over Drawers, Auto-Close, & Keyboard-Open Protection
-        const leftSidebarEl = document.querySelector('.sidebar-left');
-        const rightSidebarEl = document.querySelector('.sidebar-right');
+        // Mobile Slide-Over Drawers, Body Portal (Escape Stacking Context), & Anti-Ghost-Click
+        const leftSidebarEl = document.getElementById('left-sidebar') || document.querySelector('.sidebar-left');
+        const rightSidebarEl = document.getElementById('right-sidebar') || document.querySelector('.sidebar-right');
+        const initMobileDrawers = () => {
+            if (window.innerWidth <= 768) {
+                if (dom.mobileDrawerBackdrop && dom.mobileDrawerBackdrop.parentElement !== document.body) {
+                    document.body.appendChild(dom.mobileDrawerBackdrop);
+                }
+                if (leftSidebarEl && leftSidebarEl.parentElement !== document.body) {
+                    document.body.appendChild(leftSidebarEl);
+                }
+                if (rightSidebarEl && rightSidebarEl.parentElement !== document.body) {
+                    document.body.appendChild(rightSidebarEl);
+                }
+            }
+        };
+        initMobileDrawers();
+        window.addEventListener('resize', initMobileDrawers);
+
         const closeMobileDrawers = () => {
             leftSidebarEl?.classList.remove('is-mobile-open', 'is-open');
             rightSidebarEl?.classList.remove('is-mobile-open', 'is-open');
             dom.mobileDrawerBackdrop?.classList.remove('is-open');
         };
         const openLeftDrawer = () => {
+            initMobileDrawers();
             closeMobileDrawers();
             leftSidebarEl?.classList.add('is-mobile-open', 'is-open');
             dom.mobileDrawerBackdrop?.classList.add('is-open');
         };
         const openRightDrawer = () => {
+            initMobileDrawers();
             closeMobileDrawers();
             rightSidebarEl?.classList.add('is-mobile-open', 'is-open');
             dom.mobileDrawerBackdrop?.classList.add('is-open');
@@ -3198,11 +3307,16 @@
         dom.mobileToggleRight?.addEventListener('click', openRightDrawer);
         dom.mobileCloseLeft?.addEventListener('click', closeMobileDrawers);
         dom.mobileCloseRight?.addEventListener('click', closeMobileDrawers);
-        dom.mobileDrawerBackdrop?.addEventListener('click', closeMobileDrawers);
+        dom.mobileDrawerBackdrop?.addEventListener('click', (e) => {
+            if (e.target === dom.mobileDrawerBackdrop) {
+                closeMobileDrawers();
+            }
+        });
 
         leftSidebarEl?.addEventListener('click', (e) => {
-            if (window.innerWidth <= 768 && e.target.closest('.track-item, [data-open-artist], #liked-songs-btn')) {
-                closeMobileDrawers();
+            if (window.innerWidth <= 768 && e.target.closest('.track-item, .song-item, .playlist-item, [data-open-artist], [data-open-playlist], #liked-songs-btn')) {
+                e.stopPropagation();
+                setTimeout(() => closeMobileDrawers(), 60);
             }
         });
 
@@ -3311,6 +3425,21 @@
                 .catch(() => {});
         }
     }
+
+    window.dysaHandleRemoteCommand = (cmd) => {
+        const deck = currentDeck();
+        if (cmd === 'play') {
+            if (deck && deck.paused) togglePlay();
+        } else if (cmd === 'pause') {
+            if (deck && !deck.paused) togglePlay();
+        } else if (cmd === 'toggle' || cmd === 'togglePlay') {
+            togglePlay();
+        } else if (cmd === 'next' || cmd === 'playNext') {
+            playNext(false);
+        } else if (cmd === 'prev' || cmd === 'playPrev') {
+            playPrev();
+        }
+    };
 
     window.__DYSA_MEDIA__ = {
         togglePlay,

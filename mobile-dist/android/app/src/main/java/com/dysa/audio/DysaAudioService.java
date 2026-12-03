@@ -7,12 +7,15 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
+import android.util.Base64;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -29,39 +32,48 @@ public class DysaAudioService extends Service {
 
     public static final String EXTRA_TITLE = "title";
     public static final String EXTRA_ARTIST = "artist";
+    public static final String EXTRA_ALBUM = "album";
     public static final String EXTRA_IS_PLAYING = "is_playing";
+    public static final String EXTRA_DURATION_MS = "duration_ms";
+    public static final String EXTRA_POSITION_MS = "position_ms";
+    public static final String EXTRA_ARTWORK_BASE64 = "artwork_base64";
 
     private MediaSessionCompat mediaSession;
     private PowerManager.WakeLock wakeLock;
     private String currentTitle = "DYSA";
     private String currentArtist = "Dynamic Yield Streaming Audio";
+    private String currentAlbum = "DYSA";
     private boolean currentIsPlaying = false;
+    private long currentDurationMs = -1L;
+    private long currentPositionMs = 0L;
+    private Bitmap currentArtworkBitmap = null;
 
     @Override
     public void onCreate() {
         super.onCreate();
         createNotificationChannel();
+        currentArtworkBitmap = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
 
         mediaSession = new MediaSessionCompat(this, "DYSA_MEDIA_SESSION");
         mediaSession.setCallback(new MediaSessionCompat.Callback() {
             @Override
             public void onPlay() {
-                MainActivity.dispatchMediaAction("togglePlay");
+                MainActivity.dispatchRemoteCommand("play");
             }
 
             @Override
             public void onPause() {
-                MainActivity.dispatchMediaAction("togglePlay");
+                MainActivity.dispatchRemoteCommand("pause");
             }
 
             @Override
             public void onSkipToNext() {
-                MainActivity.dispatchMediaAction("playNext");
+                MainActivity.dispatchRemoteCommand("next");
             }
 
             @Override
             public void onSkipToPrevious() {
-                MainActivity.dispatchMediaAction("playPrev");
+                MainActivity.dispatchRemoteCommand("prev");
             }
         });
         mediaSession.setActive(true);
@@ -78,20 +90,32 @@ public class DysaAudioService extends Service {
         if (intent != null) {
             String action = intent.getAction();
             if (ACTION_PLAY_PAUSE.equals(action)) {
-                MainActivity.dispatchMediaAction("togglePlay");
+                MainActivity.dispatchRemoteCommand("toggle");
                 return START_STICKY;
             } else if (ACTION_NEXT.equals(action)) {
-                MainActivity.dispatchMediaAction("playNext");
+                MainActivity.dispatchRemoteCommand("next");
                 return START_STICKY;
             } else if (ACTION_PREV.equals(action)) {
-                MainActivity.dispatchMediaAction("playPrev");
+                MainActivity.dispatchRemoteCommand("prev");
                 return START_STICKY;
             } else if (ACTION_UPDATE.equals(action)) {
                 String t = intent.getStringExtra(EXTRA_TITLE);
                 String a = intent.getStringExtra(EXTRA_ARTIST);
+                String alb = intent.getStringExtra(EXTRA_ALBUM);
                 if (t != null && !t.isEmpty()) currentTitle = t;
                 if (a != null && !a.isEmpty()) currentArtist = a;
+                if (alb != null && !alb.isEmpty()) currentAlbum = alb;
                 currentIsPlaying = intent.getBooleanExtra(EXTRA_IS_PLAYING, false);
+                currentDurationMs = intent.getLongExtra(EXTRA_DURATION_MS, -1L);
+                currentPositionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L);
+
+                String b64 = intent.getStringExtra(EXTRA_ARTWORK_BASE64);
+                Bitmap decoded = decodeArtworkBitmap(b64);
+                if (decoded != null) {
+                    currentArtworkBitmap = decoded;
+                } else if (currentArtworkBitmap == null) {
+                    currentArtworkBitmap = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
+                }
             }
         }
 
@@ -125,12 +149,38 @@ public class DysaAudioService extends Service {
         return START_STICKY;
     }
 
+    private Bitmap decodeArtworkBitmap(@Nullable String rawBase64) {
+        if (rawBase64 == null || rawBase64.isEmpty()) {
+            return null;
+        }
+        try {
+            String clean = rawBase64;
+            int commaIdx = clean.indexOf(',');
+            if (commaIdx >= 0) {
+                clean = clean.substring(commaIdx + 1);
+            }
+            byte[] bytes = Base64.decode(clean, Base64.DEFAULT);
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private void updateMediaSessionState() {
-        mediaSession.setMetadata(new MediaMetadataCompat.Builder()
+        MediaMetadataCompat.Builder meta = new MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
-            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "DYSA")
-            .build());
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, currentAlbum);
+
+        if (currentDurationMs > 0) {
+            meta.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, currentDurationMs);
+        }
+        if (currentArtworkBitmap != null) {
+            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, currentArtworkBitmap);
+            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, currentArtworkBitmap);
+            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, currentArtworkBitmap);
+        }
+        mediaSession.setMetadata(meta.build());
 
         long actions = PlaybackStateCompat.ACTION_PLAY
             | PlaybackStateCompat.ACTION_PAUSE
@@ -144,7 +194,7 @@ public class DysaAudioService extends Service {
 
         mediaSession.setPlaybackState(new PlaybackStateCompat.Builder()
             .setActions(actions)
-            .setState(state, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1.0f)
+            .setState(state, currentPositionMs, currentIsPlaying ? 1.0f : 0.0f)
             .build());
     }
 
@@ -167,10 +217,11 @@ public class DysaAudioService extends Service {
             : android.R.drawable.ic_media_play;
         String playPauseLabel = currentIsPlaying ? "Pause" : "Play";
 
-        return new NotificationCompat.Builder(this, CHANNEL_ID)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher_foreground)
             .setContentTitle(currentTitle)
             .setContentText(currentArtist)
+            .setSubText(currentAlbum)
             .setContentIntent(contentIntent)
             .setOngoing(currentIsPlaying)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -179,8 +230,13 @@ public class DysaAudioService extends Service {
             .addAction(android.R.drawable.ic_media_next, "Next", nextIntent)
             .setStyle(new MediaStyle()
                 .setMediaSession(mediaSession.getSessionToken())
-                .setShowActionsInCompactView(0, 1, 2))
-            .build();
+                .setShowActionsInCompactView(0, 1, 2));
+
+        if (currentArtworkBitmap != null) {
+            builder.setLargeIcon(currentArtworkBitmap);
+        }
+
+        return builder.build();
     }
 
     private PendingIntent serviceActionIntent(String action, int requestCode) {
