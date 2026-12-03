@@ -657,20 +657,37 @@
         if (!raw || typeof raw !== 'string') return [];
         const lines = raw.split(/\r?\n/);
         const out = [];
-        const regex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+        const timeTagRegex = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?(?:-\d+)?\]/g;
+        const stripAllTags = (str) => str
+            .replace(/\[\s*(?:ti|ar|al|by|offset|length):[^\]]*\]/gi, '')
+            .replace(/\[?\d{1,2}:\d{2}(?:[.:]\d{1,3})?(?:-\d+)?\]?/g, '')
+            .replace(/<\d{1,2}:\d{2}(?:[.:]\d{1,3})?>/g, '')
+            .trim();
+        const isCreditLine = (txt) => /^(?:作[词詞]|作曲|编曲|ti:|ar:|al:|by:)/i.test(txt);
+
         for (const line of lines) {
             let match;
-            const text = line.replace(regex, '').trim();
-            regex.lastIndex = 0;
-            while ((match = regex.exec(line)) !== null) {
+            const text = stripAllTags(line);
+            timeTagRegex.lastIndex = 0;
+            let hadTimestamp = false;
+            while ((match = timeTagRegex.exec(line)) !== null) {
+                hadTimestamp = true;
                 const min = Number(match[1]);
                 const sec = Number(match[2]);
                 const ms = match[3] ? Number(match[3].padEnd(3, '0')) / 1000 : 0;
-                out.push({ time: min * 60 + sec + ms, text: text || '•••' });
+                if (text !== '' && !isCreditLine(text)) {
+                    out.push({ time: min * 60 + sec + ms, text });
+                }
+            }
+            if (!hadTimestamp && text !== '' && !isCreditLine(text)) {
+                // Skip non-timed lines when timed LRC lines exist; handled below if plain lyrics
             }
         }
         if (out.length === 0 && raw.trim() !== '') {
-            return raw.split(/\r?\n/).filter(Boolean).map((t, i) => ({ time: i * 5, text: t.trim() }));
+            return raw.split(/\r?\n/)
+                .map((t) => stripAllTags(t))
+                .filter((t) => t !== '' && !isCreditLine(t))
+                .map((t, i) => ({ time: i * 5, text: t }));
         }
         return out.sort((a, b) => a.time - b.time);
     }

@@ -173,6 +173,42 @@ test('lyric candidates endpoint returns duration-matched lrclib versions', funct
         ->and($best['auto_offset'])->toBe(1.0);
 });
 
+test('lrclib search rejects mismatched artists and cjk lyrics for english tracks', function (): void {
+    Http::fake([
+        'https://lrclib.net/api/search*' => Http::response([
+            [
+                'id' => 201,
+                'trackName' => 'Merry Christmas, I Miss You',
+                'artistName' => 'Wrong Japanese Artist',
+                'albumName' => 'JP Album',
+                'duration' => 180,
+                'syncedLyrics' => "[00:00.00-1] 作詞 : Mich Ino\n[00:05.00] 日本語",
+            ],
+            [
+                'id' => 202,
+                'trackName' => 'Merry Christmas, I Miss You',
+                'artistName' => 'Bleachers',
+                'albumName' => 'JP Leak',
+                'duration' => 176,
+                'syncedLyrics' => "[00:00.00-1] 作詞 : Test\n[00:05.00] 歌詞",
+            ],
+            [
+                'id' => 203,
+                'trackName' => 'Merry Christmas, I Miss You',
+                'artistName' => 'Bleachers',
+                'albumName' => 'Gone Now',
+                'duration' => 176,
+                'syncedLyrics' => '[00:05.00] Merry Christmas, I miss you',
+            ],
+        ]),
+    ]);
+
+    $candidates = app(MetadataFetcherService::class)->searchLrcCandidates('Merry Christmas, I Miss You', 'Bleachers');
+
+    expect($candidates)->toHaveCount(1)
+        ->and($candidates[0]['id'])->toBe(203);
+});
+
 test('auth register login demo and multi user playlist isolation work', function (): void {
     $reg = $this->postJson('/dysa/auth/register', [
         'name' => 'User Satu',

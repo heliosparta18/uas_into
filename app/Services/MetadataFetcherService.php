@@ -11,32 +11,71 @@ use Throwable;
 class MetadataFetcherService
 {
     /**
-     * Fetch album cover art URL from iTunes Search API and cache it locally.
+     * Fetch album cover art URL from iTunes Search API (strict artist match) and cache it locally.
      */
     public function fetchCoverUrl(string $title, string $artist, ?string $slug = null): ?string
     {
+        $cleanTitle = trim((string) preg_replace('/\s*[\(\[].*?[\)\]]|\s*-\s*(remaster|single|live|feat\.|ft\.).*/i', '', $title));
+        $primaryArtist = trim((string) preg_replace('/\s*(feat\.|ft\.|&|,).*/i', '', $artist));
+
         try {
-            $response = Http::timeout(5)->get('https://itunes.apple.com/search', [
-                'term' => trim("{$artist} {$title}"),
+            $response = Http::timeout(6)->get('https://itunes.apple.com/search', [
+                'term' => trim("{$primaryArtist} {$cleanTitle}"),
                 'entity' => 'song',
-                'limit' => 1,
+                'limit' => 10,
             ]);
 
-            if (! $response->successful()) {
-                return null;
+            if ($response->successful() && is_array($response->json('results'))) {
+                $matchedArtwork = null;
+                foreach ($response->json('results') as $item) {
+                    $itemArtist = strtolower((string) ($item['artistName'] ?? ''));
+                    $itemTitle = strtolower((string) ($item['trackName'] ?? ''));
+                    if ($primaryArtist !== '' && ! str_contains($itemArtist, strtolower($primaryArtist))) {
+                        continue;
+                    }
+                    $artwork = (string) ($item['artworkUrl100'] ?? '');
+                    if ($artwork === '') {
+                        continue;
+                    }
+                    if ($cleanTitle !== '' && str_contains($itemTitle, strtolower($cleanTitle))) {
+                        $matchedArtwork = $artwork;
+                        break;
+                    }
+                    $matchedArtwork ??= $artwork;
+                }
+
+                if ($matchedArtwork !== null) {
+                    $highResUrl = str_replace('100x100bb', '600x600bb', $matchedArtwork);
+
+                    return $this->cacheCoverLocally($highResUrl, $slug ?? Str::slug("{$artist}-{$title}")) ?? $highResUrl;
+                }
             }
+        } catch (Throwable) {
+            // Fall through to Deezer
+        }
 
-            $artwork = $response->json('results.0.artworkUrl100');
-            if (! is_string($artwork) || $artwork === '') {
-                return null;
+        try {
+            $deezer = Http::timeout(6)->get('https://api.deezer.com/search', [
+                'q' => trim("artist:\"{$primaryArtist}\" track:\"{$cleanTitle}\""),
+                'limit' => 5,
+            ]);
+            if ($deezer->successful() && is_array($deezer->json('data'))) {
+                foreach ($deezer->json('data') as $item) {
+                    $itemArtist = strtolower((string) ($item['artist']['name'] ?? ''));
+                    if ($primaryArtist !== '' && ! str_contains($itemArtist, strtolower($primaryArtist))) {
+                        continue;
+                    }
+                    $cover = $item['album']['cover_xl'] ?? $item['album']['cover_big'] ?? null;
+                    if (is_string($cover) && $cover !== '') {
+                        return $this->cacheCoverLocally($cover, $slug ?? Str::slug("{$artist}-{$title}")) ?? $cover;
+                    }
+                }
             }
-
-            $highResUrl = str_replace('100x100bb', '600x600bb', $artwork);
-
-            return $this->cacheCoverLocally($highResUrl, $slug ?? Str::slug("{$artist}-{$title}")) ?? $highResUrl;
         } catch (Throwable) {
             return null;
         }
+
+        return null;
     }
 
     /**
@@ -53,7 +92,7 @@ class MetadataFetcherService
             $path = "covers/{$slug}.jpg";
             Storage::disk('public')->put($path, $imgResponse->body());
 
-            return asset('storage/'.$path);
+            return asset('storage/'.$path).'?v='.time();
         } catch (Throwable) {
             return null;
         }
@@ -87,6 +126,13 @@ class MetadataFetcherService
                 foreach ($response->json() as $item) {
                     $synced = trim((string) ($item['syncedLyrics'] ?? ''));
                     if ($synced === '') {
+                        continue;
+                    }
+                    $candArtist = strtolower((string) ($item['artistName'] ?? ''));
+                    if ($cleanArtist !== '' && ! str_contains($candArtist, strtolower($cleanArtist))) {
+                        continue;
+                    }
+                    if (! $this->containsCjk($title.' '.$artist) && $this->containsCjk($synced)) {
                         continue;
                     }
                     $cid = (string) ($item['id'] ?? md5($synced));
@@ -203,14 +249,16 @@ class MetadataFetcherService
             ]);
 
             $lyricId = (string) ($gdSearch->json('0.lyric_id') ?? $gdSearch->json('0.id') ?? '');
-            if ($lyricId !== '') {
+            $gdArtist = strtolower(implode(' ', (array) ($gdSearch->json('0.artist') ?? [])));
+            if ($lyricId !== '' && ($cleanArtist === '' || str_contains($gdArtist, strtolower($cleanArtist)))) {
                 $gdLyric = Http::timeout(5)->get('https://music-api.gdstudio.xyz/api.php', [
                     'types' => 'lyric',
                     'source' => 'netease',
                     'id' => $lyricId,
                 ]);
                 $lyricText = $gdLyric->json('lyric');
-                if (is_string($lyricText) && trim($lyricText) !== '') {
+                if (is_string($lyricText) && trim($lyricText) !== ''
+                    && ($this->containsCjk($title.' '.$artist) || ! $this->containsCjk($lyricText))) {
                     return $lyricText;
                 }
             }
@@ -232,6 +280,11 @@ class MetadataFetcherService
         }
 
         return null;
+    }
+
+    public function containsCjk(string $text): bool
+    {
+        return preg_match('/[\x{4E00}-\x{9FFF}\x{3040}-\x{30FF}\x{AC00}-\x{D7AF}]/u', $text) === 1;
     }
 
     /**
