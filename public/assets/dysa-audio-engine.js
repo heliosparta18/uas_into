@@ -153,9 +153,21 @@
         searchResultsSummary: document.getElementById('search-results-summary'),
         searchSongsList: document.getElementById('search-songs-list'),
         searchArtistsList: document.getElementById('search-artists-list'),
+        searchPlaylistsList: document.getElementById('search-playlists-list'),
 
-        playlistDetailHeader: document.getElementById('playlist-detail-header'),
-        playlistDetailTracks: document.getElementById('playlist-detail-tracks'),
+        plDetailCover: document.getElementById('pl-detail-cover'),
+        plDetailType: document.getElementById('pl-detail-type'),
+        plDetailTitle: document.getElementById('pl-detail-title'),
+        plDetailDesc: document.getElementById('pl-detail-desc'),
+        plDetailMeta: document.getElementById('pl-detail-meta'),
+        plDetailPlayBtn: document.getElementById('pl-detail-play-btn'),
+        plDetailShuffleBtn: document.getElementById('pl-detail-shuffle-btn'),
+        plDetailPinBtn: document.getElementById('pl-detail-pin-btn'),
+        plDetailShareBtn: document.getElementById('pl-detail-share-btn'),
+        plDetailEditBtn: document.getElementById('pl-detail-edit-btn'),
+        plDetailDelBtn: document.getElementById('pl-detail-del-btn'),
+        plFilterInput: document.getElementById('pl-filter-input'),
+        plDetailTbody: document.getElementById('pl-detail-tbody'),
         artistDetailCover: document.getElementById('artist-detail-cover'),
         artistDetailName: document.getElementById('artist-detail-name'),
         artistDetailMeta: document.getElementById('artist-detail-meta'),
@@ -628,6 +640,10 @@
         }
         const res = await fetch(url, { ...options, headers });
         const data = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+            dom.authModal?.classList.add('is-open');
+            throw new Error(data.message || 'Silakan masuk terlebih dahulu untuk menyimpan perubahan.');
+        }
         if (!res.ok) {
             throw new Error(data.message || `HTTP ${res.status}`);
         }
@@ -1260,50 +1276,152 @@
         if (!pl) return;
         state.selectedPlaylistId = pl.id;
         const songs = (pl.song_ids || []).map(getSongById).filter(Boolean);
+        const totalMin = Math.max(1, Math.round(songs.reduce((acc, s) => acc + (Number(s.duration) || 0), 0) / 60));
 
-        if (dom.playlistDetailHeader) {
-            dom.playlistDetailHeader.innerHTML = `
-                <div class="detail-hero">
-                    ${renderPlaylistMosaicHtml(pl, 132)}
-                    <div class="detail-info">
-                        <div class="detail-kicker">Playlist</div>
-                        <h1 class="detail-title">${esc(pl.name)}</h1>
-                        <div class="detail-sub">${esc(pl.description || 'Koleksi playlist pribadi')} · ${songs.length} lagu</div>
-                        <div class="detail-actions">
-                            <button type="button" class="btn-primary-mono" id="pl-play-all-btn">${SVG.play} Putar Semua</button>
-                            <button type="button" class="btn-secondary-mono" id="pl-delete-btn">Hapus Playlist</button>
-                        </div>
-                    </div>
-                </div>
-            `;
-            document.getElementById('pl-play-all-btn')?.addEventListener('click', () => {
-                if (songs.length) {
-                    state.activePlaylistTab = `playlist:${pl.id}`;
-                    loadSong(songs[0].id, true);
-                }
-            });
-            document.getElementById('pl-delete-btn')?.addEventListener('click', () => deletePlaylist(pl.id));
+        if (dom.plDetailCover) {
+            dom.plDetailCover.src = safeCover(pl.cover_url || songs[0]?.cover_url);
+            dom.plDetailCover.onerror = () => { dom.plDetailCover.src = FALLBACK_COVER; };
+        }
+        if (dom.plDetailType) dom.plDetailType.textContent = pl.pinned_order ? 'PLAYLIST · DISEMATKAN' : 'PLAYLIST';
+        if (dom.plDetailTitle) dom.plDetailTitle.textContent = pl.name;
+        if (dom.plDetailDesc) dom.plDetailDesc.textContent = pl.description || 'Koleksi playlist pribadi DYSA';
+        if (dom.plDetailMeta) dom.plDetailMeta.textContent = `${songs.length} lagu · ~${totalMin} mnt`;
+
+        if (dom.plDetailPlayBtn) {
+            dom.plDetailPlayBtn.onclick = () => {
+                if (!songs.length) return;
+                state.activePlaylistTab = `playlist:${pl.id}`;
+                state.queue = songs.slice(1).map((s) => Number(s.id));
+                loadSong(songs[0].id, true);
+            };
         }
 
-        if (dom.playlistDetailTracks) {
-            dom.playlistDetailTracks.innerHTML = `<div class="track-table">${songs.map((s, idx) => `
-                <div class="track-row ${Number(s.id) === state.currentSongId ? 'is-active' : ''}" draggable="true" data-pl-song-id="${s.id}" data-song-id="${s.id}">
-                    <span class="track-num">${idx + 1}</span>
-                    <div class="track-main">
-                        <img src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
-                        <div style="min-width:0;">
-                            <div class="track-title">${esc(s.title)}</div>
-                            <div class="track-artist">${esc(s.artist_name)}</div>
+        if (dom.plDetailShuffleBtn) {
+            dom.plDetailShuffleBtn.onclick = () => {
+                if (!songs.length) return;
+                const shuffled = [...songs].sort(() => Math.random() - 0.5);
+                state.activePlaylistTab = `playlist:${pl.id}`;
+                state.queue = shuffled.slice(1).map((s) => Number(s.id));
+                loadSong(shuffled[0].id, true);
+            };
+        }
+
+        if (dom.plDetailPinBtn) {
+            dom.plDetailPinBtn.style.display = 'inline-flex';
+            dom.plDetailPinBtn.textContent = pl.pinned_order ? 'Unpin' : 'Pin';
+            dom.plDetailPinBtn.classList.toggle('is-active', Boolean(pl.pinned_order));
+            dom.plDetailPinBtn.onclick = async () => {
+                try {
+                    const res = await apiFetch(`/dysa/playlists/${pl.id}`, {
+                        method: 'PUT',
+                        body: JSON.stringify({ toggle_pin: true }),
+                    });
+                    if (res.playlist) {
+                        pl.pinned_order = res.playlist.pinned_order;
+                        openPlaylistDetail(pl.id);
+                        renderPlaylistTabs();
+                        showToast(pl.pinned_order ? 'Playlist disematkan' : 'Sematan dilepas');
+                    }
+                } catch (err) {
+                    showToast(err.message);
+                }
+            };
+        }
+
+        if (dom.plDetailShareBtn) {
+            dom.plDetailShareBtn.style.display = pl.share_token ? 'inline-flex' : 'none';
+            dom.plDetailShareBtn.onclick = async () => {
+                const url = `${window.location.origin}/playlist/${pl.share_token}`;
+                try {
+                    await navigator.clipboard.writeText(url);
+                    showToast('Link playlist disalin ke clipboard');
+                } catch {
+                    showToast(url);
+                }
+            };
+        }
+
+        if (dom.plDetailEditBtn) {
+            dom.plDetailEditBtn.style.display = 'inline-flex';
+            dom.plDetailEditBtn.onclick = () => {
+                if (!dom.dynamicModal || !dom.dynamicModalTitle || !dom.dynamicModalBody) return;
+                dom.dynamicModalTitle.textContent = `Edit Playlist: ${pl.name}`;
+                dom.dynamicModalBody.innerHTML = `
+                    <form id="edit-playlist-form" style="display:flex;flex-direction:column;gap:10px;">
+                        <input type="text" name="name" class="glass-input" value="${esc(pl.name)}" required placeholder="Nama playlist">
+                        <input type="text" name="description" class="glass-input" value="${esc(pl.description || '')}" placeholder="Deskripsi">
+                        <input type="url" name="cover_url" class="glass-input" value="${esc(pl.cover_url || '')}" placeholder="URL Cover (opsional)">
+                        <button type="submit" class="btn-primary-mono" style="justify-content:center;">Simpan Perubahan</button>
+                    </form>
+                `;
+                dom.dynamicModal.classList.add('is-open');
+                document.getElementById('edit-playlist-form')?.addEventListener('submit', async (ev) => {
+                    ev.preventDefault();
+                    const fd = new FormData(ev.target);
+                    try {
+                        const res = await apiFetch(`/dysa/playlists/${pl.id}`, {
+                            method: 'PUT',
+                            body: JSON.stringify({
+                                name: fd.get('name'),
+                                description: fd.get('description'),
+                                cover_url: fd.get('cover_url') || null,
+                            }),
+                        });
+                        if (res.playlist) {
+                            Object.assign(pl, res.playlist);
+                            openPlaylistDetail(pl.id);
+                            renderPlaylistTabs();
+                            renderHomeView();
+                            dom.dynamicModal.classList.remove('is-open');
+                            showToast('Playlist diperbarui');
+                        }
+                    } catch (err) {
+                        showToast(err.message);
+                    }
+                });
+            };
+        }
+
+        if (dom.plDetailDelBtn) {
+            dom.plDetailDelBtn.style.display = 'inline-flex';
+            dom.plDetailDelBtn.onclick = () => deletePlaylist(pl.id);
+        }
+
+        const renderRows = (filterText = '') => {
+            if (!dom.plDetailTbody) return;
+            const q = filterText.trim().toLowerCase();
+            const filtered = q
+                ? songs.filter((s) => `${s.title} ${s.artist_name} ${s.album_name || ''}`.toLowerCase().includes(q))
+                : songs;
+
+            if (!filtered.length) {
+                dom.plDetailTbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:18px;">Tidak ada lagu di playlist ini.</td></tr>';
+                return;
+            }
+
+            dom.plDetailTbody.innerHTML = filtered.map((s, idx) => `
+                <tr class="${Number(s.id) === state.currentSongId ? 'is-active' : ''}" draggable="true" data-pl-song-id="${s.id}" data-song-id="${s.id}">
+                    <td style="color:var(--text-muted);">${idx + 1}</td>
+                    <td>
+                        <div class="track-main">
+                            <img src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
+                            <div style="min-width:0;">
+                                <div class="track-title">${esc(s.title)}</div>
+                                <div class="track-artist">${esc(s.artist_name)}</div>
+                            </div>
                         </div>
-                    </div>
-                    <div class="track-album">${esc(s.album_name || '-')}</div>
-                    <div class="track-duration">${formatTime(s.duration)}</div>
-                    <button type="button" class="icon-btn" data-remove-from-pl="${s.id}" title="Hapus dari playlist">×</button>
-                </div>
-            `).join('')}</div>`;
+                    </td>
+                    <td style="color:var(--text-secondary);">${esc(s.album_name || '-')}</td>
+                    <td style="color:var(--text-muted);font-size:12px;">${esc((pl.added_dates && pl.added_dates[s.id]) || 'Baru saja')}</td>
+                    <td class="track-duration">${formatTime(s.duration)}</td>
+                    <td style="text-align:right;">
+                        <button type="button" class="icon-btn" data-remove-from-pl="${s.id}" title="Hapus dari playlist">×</button>
+                    </td>
+                </tr>
+            `).join('');
 
             let dragSrcId = null;
-            dom.playlistDetailTracks.querySelectorAll('.track-row[draggable="true"]').forEach((row) => {
+            dom.plDetailTbody.querySelectorAll('tr[draggable="true"]').forEach((row) => {
                 row.addEventListener('dragstart', () => {
                     dragSrcId = Number(row.dataset.plSongId);
                     row.classList.add('is-dragging');
@@ -1334,7 +1452,13 @@
                     }
                 });
             });
+        };
+
+        if (dom.plFilterInput) {
+            dom.plFilterInput.value = '';
+            dom.plFilterInput.oninput = (e) => renderRows(e.target.value);
         }
+        renderRows();
         setView('playlist-detail');
     }
 
@@ -2542,34 +2666,67 @@
                     const res = await apiFetch(`/dysa/search?q=${encodeURIComponent(q)}`);
                     setView('search');
                     if (dom.searchResultsSummary) {
-                        dom.searchResultsSummary.textContent = `Menampilkan hasil untuk "${q}"`;
+                        const total = (res.songs?.length || 0) + (res.artists?.length || 0) + (res.playlists?.length || 0);
+                        dom.searchResultsSummary.textContent = total > 0
+                            ? `Menampilkan ${total} hasil untuk "${q}"`
+                            : `Tidak ditemukan hasil untuk "${q}".`;
                     }
                     if (dom.searchSongsList) {
                         registerOnlineTracks(res.songs || []);
-                        dom.searchSongsList.innerHTML = (res.songs || []).map((s) => {
-                            const attr = s.id ? `data-song-id="${s.id}"` : `data-online-key="${esc(s._onlineKey)}"`;
-                            const badge = s.source ? ` · ${s.source === 'audius' ? 'Audius Full' : 'Full Track'}` : '';
-                            return `
-                                <button type="button" class="track-item" ${attr}>
-                                    <img class="track-item-cover" src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
-                                    <div class="library-meta">
-                                        <div class="library-title">${esc(s.title)}</div>
-                                        <div class="library-sub">${esc(s.artist_name)}${badge}</div>
+                        dom.searchSongsList.innerHTML = (res.songs || []).length
+                            ? (res.songs || []).map((s) => {
+                                const attr = s.id ? `data-song-id="${s.id}"` : `data-online-key="${esc(s._onlineKey)}"`;
+                                const badge = s.source ? ` · ${s.source === 'itunes' ? 'Full Track' : s.source}` : '';
+                                return `
+                                    <div class="track-item" ${attr} style="justify-content:space-between;">
+                                        <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                                            <img class="track-item-cover" src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
+                                            <div class="library-meta">
+                                                <div class="library-title">${esc(s.title)}</div>
+                                                <div class="library-sub">${esc(s.artist_name)}${badge}</div>
+                                            </div>
+                                        </div>
+                                        <div style="display:flex;align-items:center;gap:6px;">
+                                            ${s.id ? `<button type="button" class="icon-btn" data-search-like="${s.id}" title="Sukai">${SVG.heart}</button>` : ''}
+                                            <button type="button" class="mini-btn" ${attr}>Putar</button>
+                                        </div>
                                     </div>
-                                </button>
-                            `;
-                        }).join('');
+                                `;
+                            }).join('')
+                            : '<div style="padding:12px;border-radius:12px;background:var(--glass-bg-subtle);border:var(--glass-border);font-size:12.5px;color:var(--text-muted);">Tidak ada lagu yang cocok.</div>';
+
+                        dom.searchSongsList.querySelectorAll('[data-search-like]').forEach((btn) => {
+                            btn.addEventListener('click', (ev) => {
+                                ev.stopPropagation();
+                                toggleLike(Number(btn.dataset.searchLike));
+                            });
+                        });
                     }
                     if (dom.searchArtistsList) {
-                        dom.searchArtistsList.innerHTML = (res.artists || []).map((a) => `
-                            <button type="button" class="track-item" data-open-artist="${esc(a.name)}">
-                                <img class="track-item-cover" src="${esc(safeCover(a.avatar_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
-                                <div class="library-meta">
-                                    <div class="library-title">${esc(a.name)}</div>
-                                    <div class="library-sub">Artis</div>
-                                </div>
-                            </button>
-                        `).join('');
+                        dom.searchArtistsList.innerHTML = (res.artists || []).length
+                            ? (res.artists || []).map((a) => `
+                                <button type="button" class="track-item" data-open-artist="${esc(a.name)}">
+                                    <img class="track-item-cover" src="${esc(safeCover(a.avatar_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
+                                    <div class="library-meta">
+                                        <div class="library-title">${esc(a.name)}</div>
+                                        <div class="library-sub">Artis</div>
+                                    </div>
+                                </button>
+                            `).join('')
+                            : '<div style="padding:10px;font-size:12px;color:var(--text-muted);">Tidak ada artis yang cocok.</div>';
+                    }
+                    if (dom.searchPlaylistsList) {
+                        dom.searchPlaylistsList.innerHTML = (res.playlists || []).length
+                            ? (res.playlists || []).map((p) => `
+                                <button type="button" class="track-item" data-open-playlist="${p.id}">
+                                    ${renderPlaylistMosaicHtml(p, 40)}
+                                    <div class="library-meta">
+                                        <div class="library-title">${esc(p.name)}</div>
+                                        <div class="library-sub">Playlist</div>
+                                    </div>
+                                </button>
+                            `).join('')
+                            : '<div style="padding:10px;font-size:12px;color:var(--text-muted);">Tidak ada playlist yang cocok.</div>';
                     }
                 } catch {}
             }, 220);
@@ -2590,9 +2747,17 @@
                         bio: dom.profileBioInput?.value || '',
                     }),
                 });
-                if (res.profile) {
-                    state.profile = res.profile;
+                const updated = res.user || res.profile;
+                if (updated) {
+                    state.profile = updated;
                     renderHomeView();
+                    renderProfileStats();
+                    if (dom.profileBtn) {
+                        const dot = dom.profileBtn.querySelector('.avatar-dot');
+                        const label = dom.profileBtn.querySelector('span:last-child');
+                        if (dot) dot.textContent = String(updated.name || 'D').charAt(0).toUpperCase();
+                        if (label) label.textContent = updated.name || 'Profil & Stats';
+                    }
                     showToast('Profil diperbarui');
                 }
             } catch (err) {

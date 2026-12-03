@@ -18,7 +18,7 @@ class DysaCatalogSeeder extends Seeder
                 'email' => 'listener@dysa.local',
                 'password' => Hash::make('password123'),
                 'role' => User::ROLE_MEMBER,
-                'bio' => 'Menikmati musik dengan antarmuka Liquid Glass.',
+                'bio' => 'Menikmati musik dengan antarmuka Monochrome Smoked Glass.',
                 'accent_theme' => '#22C55E',
                 'audio_settings' => [
                     'crossfade' => 3,

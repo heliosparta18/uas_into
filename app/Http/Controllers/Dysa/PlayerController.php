@@ -49,20 +49,21 @@ class PlayerController extends Controller
             ]);
         }
 
-        $user = $this->resolveListener($request);
+        $user = $request->user();
 
         $songs = Song::query()->orderBy('id')->get()->map(fn (Song $s): array => $this->formatSong($s));
         $artists = Artist::query()->orderBy('name')->get();
         $playlists = Playlist::query()
             ->with(['songs' => fn ($q) => $q->orderBy('playlist_song.position')])
-            ->when($user, function ($q) use ($user, $shareToken): void {
-                $q->where(function ($sub) use ($user, $shareToken): void {
-                    $sub->where('user_id', $user->id)
-                        ->orWhereNull('user_id');
-                    if ($shareToken) {
-                        $sub->orWhere('share_token', $shareToken);
-                    }
-                });
+            ->where(function ($q) use ($user, $shareToken): void {
+                if ($user !== null) {
+                    $q->where('user_id', $user->id);
+                } else {
+                    $q->whereRaw('1 = 0');
+                }
+                if ($shareToken) {
+                    $q->orWhere('share_token', $shareToken);
+                }
             })
             ->orderByRaw('pinned_order IS NULL, pinned_order ASC, id DESC')
             ->get()
@@ -79,28 +80,30 @@ class PlayerController extends Controller
                 ])->all(),
             ]);
 
-        $likedSongIds = LikedSong::query()
-            ->when($user, fn ($q) => $q->where('user_id', $user->id))
-            ->pluck('song_id')
-            ->values()
-            ->all();
+        $likedSongIds = $user !== null
+            ? LikedSong::query()->where('user_id', $user->id)->pluck('song_id')->values()->all()
+            : [];
 
-        $histories = PlayHistory::query()
-            ->with('song')
-            ->when($user, fn ($q) => $q->where('user_id', $user->id))
-            ->latest('played_at')
-            ->limit(25)
-            ->get()
-            ->map(fn (PlayHistory $h): array => [
-                'song_id' => $h->song_id,
-                'title' => $h->song?->title,
-                'artist_name' => $h->song?->artist_name,
-                'cover_url' => $h->song?->cover_url,
-                'played_at' => $h->played_at?->diffForHumans() ?? 'Baru saja',
-                'duration_listened' => $h->duration_listened,
-            ]);
+        $histories = $user !== null
+            ? PlayHistory::query()
+                ->with('song')
+                ->where('user_id', $user->id)
+                ->latest('played_at')
+                ->limit(25)
+                ->get()
+                ->map(fn (PlayHistory $h): array => [
+                    'song_id' => $h->song_id,
+                    'title' => $h->song?->title,
+                    'artist_name' => $h->song?->artist_name,
+                    'cover_url' => $h->song?->cover_url,
+                    'played_at' => $h->played_at?->diffForHumans() ?? 'Baru saja',
+                    'duration_listened' => $h->duration_listened,
+                ])
+            : [];
 
-        $stats = $this->buildListeningStats($user);
+        $stats = $user !== null
+            ? $this->buildListeningStats($user)
+            : ['total_minutes' => 0, 'total_plays' => 0, 'top_songs' => [], 'top_artists' => []];
 
         return view('welcome', [
             'databaseConnected' => $databaseConnected,
@@ -116,7 +119,7 @@ class PlayerController extends Controller
                 'user' => [
                     'id' => $user?->id,
                     'name' => $user?->name ?? 'DYSA Listener',
-                    'bio' => $user?->bio ?? 'Menikmati musik dengan antarmuka Liquid Glass.',
+                    'bio' => $user?->bio ?? 'Menikmati musik dengan antarmuka Monochrome Smoked Glass.',
                     'avatar_url' => $user?->avatar_url,
                     'accent_theme' => $user?->accent_theme ?? '#22C55E',
                     'audio_settings' => $user?->audio_settings ?? [
@@ -154,11 +157,37 @@ class PlayerController extends Controller
 
     public function updateSong(Request $request, Song $song): JsonResponse
     {
+        $user = $request->user();
+        if ($user === null || ((int) $song->uploaded_by !== (int) $user->id && ! $user->isAdmin())) {
+            abort(403, 'Anda tidak memiliki izin untuk mengubah lagu ini.');
+        }
+
         $data = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:150'],
             'artist_name' => ['sometimes', 'required', 'string', 'max:150'],
             'album_name' => ['nullable', 'string', 'max:150'],
-            'cover_url' => ['nullable', 'string', 'max:500'],
+            'cover_url' => [
+                'nullable',
+                'string',
+                'max:500',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+                    $str = (string) $value;
+                    if (str_contains($str, '..')) {
+                        $fail('Path cover tidak valid.');
+
+                        return;
+                    }
+                    $isHttp = filter_var($str, FILTER_VALIDATE_URL) !== false
+                        && in_array(strtolower((string) parse_url($str, PHP_URL_SCHEME)), ['http', 'https'], true);
+                    $isLocalCover = str_starts_with($str, '/storage/covers/');
+                    if (! $isHttp && ! $isLocalCover) {
+                        $fail('Cover URL harus berupa URL http/https atau path /storage/covers/.');
+                    }
+                },
+            ],
             'lrc_lyrics' => ['nullable', 'string'],
             'lyrics_offset' => ['sometimes', 'numeric', 'min:-15', 'max:15'],
             'is_explicit' => ['sometimes', 'boolean'],
@@ -206,13 +235,13 @@ class PlayerController extends Controller
 
     public function toggleLike(Request $request, Song $song): JsonResponse
     {
-        $user = $this->resolveListener($request);
-        $query = LikedSong::query()->where('song_id', $song->id);
-        if ($user) {
-            $query->where('user_id', $user->id);
-        }
+        $user = $request->user();
+        abort_if($user === null, 401, 'Silakan masuk terlebih dahulu.');
 
-        $existing = $query->first();
+        $existing = LikedSong::query()
+            ->where('song_id', $song->id)
+            ->where('user_id', $user->id)
+            ->first();
         if ($existing) {
             $existing->delete();
             $liked = false;
@@ -264,8 +293,8 @@ class PlayerController extends Controller
             'genre' => ['nullable', 'string', 'max:120'],
             'release_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
             'duration' => ['nullable', 'integer', 'min:1'],
-            'file_url' => ['nullable', 'string', 'max:1000'],
-            'cover_url' => ['nullable', 'string', 'max:1000'],
+            'file_url' => ['nullable', 'url:http,https', 'max:1000'],
+            'cover_url' => ['nullable', 'url:http,https', 'max:1000'],
             'lrc_lyrics' => ['nullable', 'string'],
             'is_explicit' => ['nullable', 'boolean'],
         ]);
@@ -368,6 +397,6 @@ class PlayerController extends Controller
 
     private function resolveListener(Request $request): ?User
     {
-        return $request->user() ?? User::query()->first();
+        return $request->user();
     }
 }

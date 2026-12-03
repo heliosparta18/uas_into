@@ -53,10 +53,34 @@ class FullTrackResolverService
      */
     public function findLocalFile(Song $song): ?array
     {
+        $allowedAudioDir = realpath(public_path('audio'));
+        $allowedSongsDir = realpath(storage_path('app/public/songs'));
+
         $filePath = (string) ($song->file_path ?? '');
         if ($filePath !== '' && ! str_starts_with($filePath, 'http') && ! str_starts_with($filePath, 'pending://')) {
-            $publicCandidate = public_path($filePath);
-            if (is_file($publicCandidate) && filesize($publicCandidate) > 0) {
+            if (str_contains($filePath, '..')) {
+                Log::warning('DYSA Security: Upaya path traversal diblokir pada file_path.', [
+                    'song_id' => $song->id,
+                    'file_path' => $filePath,
+                ]);
+
+                return null;
+            }
+
+            $publicCandidate = realpath(public_path($filePath));
+            if ($publicCandidate !== false && is_file($publicCandidate) && filesize($publicCandidate) > 0) {
+                $inAudio = $allowedAudioDir !== false && str_starts_with($publicCandidate, $allowedAudioDir);
+                $inSongs = $allowedSongsDir !== false && str_starts_with($publicCandidate, $allowedSongsDir);
+
+                if (! $inAudio && ! $inSongs) {
+                    Log::warning('DYSA Security: Akses file di luar direktori audio/songs diblokir.', [
+                        'song_id' => $song->id,
+                        'resolved' => $publicCandidate,
+                    ]);
+
+                    return null;
+                }
+
                 return [
                     'type' => 'local',
                     'path' => $publicCandidate,

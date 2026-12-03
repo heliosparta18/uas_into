@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Song;
+use App\Models\User;
 use Database\Seeders\DysaCatalogSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -30,9 +31,10 @@ it('searches songs and artists via dysa search endpoint', function () {
 
 it('creates, pins, and deletes a playlist', function () {
     $this->seed(DysaCatalogSeeder::class);
+    $user = User::firstOrFail();
     $song = Song::firstOrFail();
 
-    $create = $this->postJson('/dysa/playlists', [
+    $create = $this->actingAs($user)->postJson('/dysa/playlists', [
         'name' => 'Chill Night',
         'description' => 'Lagu santai malam hari',
         'song_ids' => [$song->id],
@@ -41,11 +43,11 @@ it('creates, pins, and deletes a playlist', function () {
 
     $playlistId = $create->json('playlist.id');
 
-    $this->putJson("/dysa/playlists/{$playlistId}", ['toggle_pin' => true])
+    $this->actingAs($user)->putJson("/dysa/playlists/{$playlistId}", ['toggle_pin' => true])
         ->assertOk()
         ->assertJsonPath('playlist.pinned_order', 1);
 
-    $this->deleteJson("/dysa/playlists/{$playlistId}")
+    $this->actingAs($user)->deleteJson("/dysa/playlists/{$playlistId}")
         ->assertOk();
 
     $this->assertDatabaseMissing('playlists', ['id' => $playlistId]);
@@ -53,18 +55,20 @@ it('creates, pins, and deletes a playlist', function () {
 
 it('toggles song like and records play history', function () {
     $this->seed(DysaCatalogSeeder::class);
+    $user = User::firstOrFail();
     $song = Song::firstOrFail();
 
-    $this->postJson("/dysa/songs/{$song->id}/like")
+    $this->actingAs($user)->postJson("/dysa/songs/{$song->id}/like")
         ->assertOk()
         ->assertJsonPath('liked', true);
 
-    $this->postJson("/dysa/songs/{$song->id}/play", ['duration_listened' => 120])
+    $this->actingAs($user)->postJson("/dysa/songs/{$song->id}/play", ['duration_listened' => 120])
         ->assertOk()
         ->assertJsonPath('play_count', 1);
 
     $this->assertDatabaseHas('play_histories', [
         'song_id' => $song->id,
+        'user_id' => $user->id,
         'duration_listened' => 120,
     ]);
 });

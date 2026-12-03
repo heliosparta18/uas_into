@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Dysa;
 use App\Http\Controllers\Controller;
 use App\Models\Playlist;
 use App\Models\Song;
-use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -21,10 +20,11 @@ class PlaylistController extends Controller
             'song_ids.*' => ['integer', 'exists:songs,id'],
         ]);
 
-        $user = $request->user() ?? User::query()->first();
+        $user = $request->user();
+        abort_if($user === null, 401, 'Silakan masuk terlebih dahulu.');
 
         $playlist = Playlist::create([
-            'user_id' => $user?->id,
+            'user_id' => $user->id,
             'name' => $data['name'],
             'description' => $data['description'] ?? null,
             'cover_url' => $data['cover_url'] ?? null,
@@ -150,8 +150,10 @@ class PlaylistController extends Controller
 
     private function authorizePlaylistOwner(Request $request, Playlist $playlist): void
     {
-        $user = $request->user() ?? User::query()->first();
-        if ($playlist->user_id !== null && $user !== null && (int) $playlist->user_id !== (int) $user->id) {
+        $user = $request->user();
+        abort_if($user === null, 401, 'Silakan masuk terlebih dahulu.');
+
+        if ((int) $playlist->user_id !== (int) $user->id) {
             abort(403, 'Anda tidak memiliki akses untuk mengubah playlist ini.');
         }
     }

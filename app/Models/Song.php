@@ -26,6 +26,7 @@ class Song extends Model
         'is_explicit',
         'play_count',
         'bpm',
+        'uploaded_by',
     ];
 
     /**
