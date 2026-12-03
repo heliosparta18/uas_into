@@ -26,7 +26,7 @@ class CatalogSeeder extends Seeder
         $popularQueries = [
             'Nadhif Basalamah Bergema Sampai Selamanya',
             'Banda Neira Yang Patah Tumbuh Yang Hilang Berganti',
-            'Bleachers Merry Christmas I Miss You',
+            'Bleachers Rollercoaster',
             'Hindia Evaluasi',
             'James Arthur A Year Ago',
             'Katy Perry The One That Got Away',

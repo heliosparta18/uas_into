@@ -1027,6 +1027,8 @@ html, body {
   grid-template-columns: 260px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
+  width: 100%;
+  min-width: 0;
   height: 100%;
 }
 
@@ -1083,14 +1085,24 @@ html, body {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .lyrics-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
+  width: 100%;
+  padding-right: 4px;
+}
+
+.lyrics-toolbar .mini-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .offset-pill {
