@@ -193,6 +193,10 @@
 
         mobileBottomNav: document.getElementById('mobile-bottom-nav'),
         mobileDrawerBackdrop: document.getElementById('mobile-drawer-backdrop'),
+        mobileToggleLeft: document.getElementById('mobile-toggle-left'),
+        mobileToggleRight: document.getElementById('mobile-toggle-right'),
+        mobileCloseLeft: document.getElementById('mobile-close-left'),
+        mobileCloseRight: document.getElementById('mobile-close-right'),
 
         queueDrawer: document.getElementById('queue-drawer'),
         queueOpenBtn: document.getElementById('queue-open-btn'),
@@ -2874,13 +2878,52 @@
             }
         });
 
-        // Mobile Bottom Navigation & Slide-Over Drawers
+        // Mobile Slide-Over Drawers, Auto-Close, & Keyboard-Open Protection
+        const leftSidebarEl = document.querySelector('.sidebar-left');
+        const rightSidebarEl = document.querySelector('.sidebar-right');
         const closeMobileDrawers = () => {
-            document.querySelector('.sidebar-left')?.classList.remove('is-mobile-open');
-            document.querySelector('.sidebar-right')?.classList.remove('is-mobile-open');
+            leftSidebarEl?.classList.remove('is-mobile-open', 'is-open');
+            rightSidebarEl?.classList.remove('is-mobile-open', 'is-open');
             dom.mobileDrawerBackdrop?.classList.remove('is-open');
         };
+        const openLeftDrawer = () => {
+            closeMobileDrawers();
+            leftSidebarEl?.classList.add('is-mobile-open', 'is-open');
+            dom.mobileDrawerBackdrop?.classList.add('is-open');
+        };
+        const openRightDrawer = () => {
+            closeMobileDrawers();
+            rightSidebarEl?.classList.add('is-mobile-open', 'is-open');
+            dom.mobileDrawerBackdrop?.classList.add('is-open');
+        };
+
+        dom.mobileToggleLeft?.addEventListener('click', openLeftDrawer);
+        dom.mobileToggleRight?.addEventListener('click', openRightDrawer);
+        dom.mobileCloseLeft?.addEventListener('click', closeMobileDrawers);
+        dom.mobileCloseRight?.addEventListener('click', closeMobileDrawers);
         dom.mobileDrawerBackdrop?.addEventListener('click', closeMobileDrawers);
+
+        leftSidebarEl?.addEventListener('click', (e) => {
+            if (window.innerWidth <= 768 && e.target.closest('.track-item, [data-open-artist], #liked-songs-btn')) {
+                closeMobileDrawers();
+            }
+        });
+
+        dom.searchInput?.addEventListener('focus', () => {
+            if (window.innerWidth <= 768) {
+                document.body.classList.add('keyboard-open');
+            }
+        });
+        dom.searchInput?.addEventListener('blur', () => {
+            document.body.classList.remove('keyboard-open');
+        });
+
+        document.querySelector('.player-now')?.addEventListener('click', (e) => {
+            if (window.innerWidth <= 768 && !e.target.closest('#like-btn') && !e.target.closest('#player-artist-btn')) {
+                setView('now-playing');
+            }
+        });
+
         dom.mobileBottomNav?.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-mobile-nav]');
             if (!btn) return;
@@ -2892,10 +2935,16 @@
             } else if (target === 'lyrics') {
                 setView('now-playing');
             } else if (target === 'library') {
-                document.querySelector('.sidebar-left')?.classList.add('is-mobile-open');
-                dom.mobileDrawerBackdrop?.classList.add('is-open');
+                openLeftDrawer();
             } else if (target === 'soundlab') {
                 dom.eqModal?.classList.add('is-open');
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeMobileDrawers();
+                dom.contextMenu?.classList.remove('is-open');
             }
         });
 

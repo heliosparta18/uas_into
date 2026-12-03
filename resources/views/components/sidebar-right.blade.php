@@ -1,5 +1,6 @@
 <aside class="glass-panel sidebar-right" aria-label="Now Playing Sidebar">
     <div class="sidebar-head">
+        <button type="button" class="icon-btn mobile-only-btn" id="mobile-close-right" aria-label="Tutup Panel Kanan">×</button>
         <h2 class="section-heading">Sedang Diputar</h2>
         <button type="button" class="mini-btn" id="cinema-btn" title="Mode Lirik Penuh">Cinema</button>
     </div>
