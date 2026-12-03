@@ -1,0 +1,11 @@
+{
+  "appId": "com.dysa.audio",
+  "appName": "DYSA",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

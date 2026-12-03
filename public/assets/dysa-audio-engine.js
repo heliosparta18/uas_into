@@ -3,6 +3,78 @@
 
     const boot = window.__DYSA_BOOT__ || {};
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const isStandalone = Boolean(
+        boot.isStandalone
+        || window.Capacitor
+        || window.location.protocol === 'file:'
+        || window.location.protocol === 'capacitor:'
+    );
+    const OFFLINE_STORAGE_KEY = 'dysa_offline_state_v1';
+
+    function readOfflineStore() {
+        try {
+            const raw = localStorage.getItem(OFFLINE_STORAGE_KEY);
+            return raw ? JSON.parse(raw) : {};
+        } catch {
+            return {};
+        }
+    }
+
+    function writeOfflineStore(patch = {}) {
+        if (!isStandalone) return;
+        try {
+            const current = readOfflineStore();
+            const next = {
+                ...current,
+                likedIds: Array.from(state.likedIds),
+                playlists: state.playlists,
+                history: state.history.slice(0, 60),
+                stats: state.stats,
+                profile: state.profile,
+                offsets: Object.fromEntries(
+                    state.songs
+                        .filter((s) => Number(s.lyrics_offset || 0) !== 0)
+                        .map((s) => [String(s.id), Number(s.lyrics_offset)])
+                ),
+                followedArtistIds: state.artists.filter((a) => a.is_followed).map((a) => Number(a.id)),
+                ...patch,
+            };
+            localStorage.setItem(OFFLINE_STORAGE_KEY, JSON.stringify(next));
+        } catch {}
+    }
+
+    function hydrateOfflineState() {
+        if (!isStandalone) return;
+        const saved = readOfflineStore();
+        if (Array.isArray(saved.likedIds)) {
+            state.likedIds = new Set(saved.likedIds.map(Number));
+        }
+        if (Array.isArray(saved.playlists)) {
+            state.playlists = saved.playlists;
+        }
+        if (Array.isArray(saved.history)) {
+            state.history = saved.history;
+        }
+        if (saved.stats && typeof saved.stats === 'object') {
+            state.stats = saved.stats;
+        }
+        if (saved.profile && typeof saved.profile === 'object') {
+            state.profile = { ...state.profile, ...saved.profile };
+        }
+        if (saved.offsets && typeof saved.offsets === 'object') {
+            state.songs.forEach((s) => {
+                if (saved.offsets[String(s.id)] !== undefined) {
+                    s.lyrics_offset = Number(saved.offsets[String(s.id)]);
+                }
+            });
+        }
+        if (Array.isArray(saved.followedArtistIds)) {
+            const followedSet = new Set(saved.followedArtistIds.map(Number));
+            state.artists.forEach((a) => {
+                a.is_followed = followedSet.has(Number(a.id));
+            });
+        }
+    }
 
     const SVG = {
         play: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
@@ -633,7 +705,174 @@
         return `<img src="${esc(single)}" alt="" style="width:${sizePx}px;height:${sizePx}px;object-fit:cover;border-radius:10px;border:var(--glass-border);" onerror="this.src='${FALLBACK_COVER}'">`;
     }
 
+    function handleOfflineApi(url, options = {}) {
+        const method = String(options.method || 'GET').toUpperCase();
+        let body = {};
+        if (typeof options.body === 'string') {
+            try { body = JSON.parse(options.body); } catch { body = {}; }
+        }
+        const parsedUrl = new URL(url, 'http://localhost');
+        const path = parsedUrl.pathname;
+
+        if (path === '/dysa/search') {
+            const q = (parsedUrl.searchParams.get('q') || '').trim().toLowerCase();
+            const songs = state.songs.filter((s) =>
+                (s.title || '').toLowerCase().includes(q)
+                || (s.artist_name || '').toLowerCase().includes(q)
+                || (s.album_name || '').toLowerCase().includes(q)
+            );
+            const artists = state.artists.filter((a) => (a.name || '').toLowerCase().includes(q));
+            const playlists = state.playlists.filter((p) => (p.name || '').toLowerCase().includes(q));
+            return { songs, artists, playlists };
+        }
+
+        const likeMatch = path.match(/^\/dysa\/songs\/(\d+)\/like$/);
+        if (likeMatch && method === 'POST') {
+            const id = Number(likeMatch[1]);
+            let liked = false;
+            if (state.likedIds.has(id)) {
+                state.likedIds.delete(id);
+            } else {
+                state.likedIds.add(id);
+                liked = true;
+            }
+            state.stats.liked_count = state.likedIds.size;
+            writeOfflineStore();
+            return { liked };
+        }
+
+        const playMatch = path.match(/^\/dysa\/songs\/(\d+)\/play$/);
+        if (playMatch && method === 'POST') {
+            const id = Number(playMatch[1]);
+            const song = getSongById(id);
+            if (song) {
+                state.history = [{ song_id: id, title: song.title, artist_name: song.artist_name, cover_url: song.cover_url, played_at: new Date().toISOString() }, ...state.history.filter((h) => Number(h.song_id) !== id)].slice(0, 60);
+            }
+            state.stats.total_plays = Number(state.stats.total_plays || 0) + 1;
+            state.stats.total_minutes = Number(state.stats.total_minutes || 0) + 1;
+            writeOfflineStore();
+            return { stats: state.stats };
+        }
+
+        const songUpdateMatch = path.match(/^\/dysa\/songs\/(\d+)$/);
+        if (songUpdateMatch && method === 'PUT') {
+            const id = Number(songUpdateMatch[1]);
+            const song = getSongById(id);
+            if (song) {
+                Object.assign(song, body);
+                writeOfflineStore();
+            }
+            return { song };
+        }
+
+        if (path === '/dysa/playlists' && method === 'POST') {
+            const pl = {
+                id: Date.now(),
+                name: body.name || 'Playlist Baru',
+                description: body.description || '',
+                cover_url: body.cover_url || null,
+                song_ids: Array.isArray(body.song_ids) ? body.song_ids.map(Number) : [],
+                pinned_order: null,
+            };
+            writeOfflineStore({ playlists: [...state.playlists, pl] });
+            return { playlist: pl };
+        }
+
+        const plDetailMatch = path.match(/^\/dysa\/playlists\/(\d+)$/);
+        if (plDetailMatch) {
+            const plId = Number(plDetailMatch[1]);
+            const pl = state.playlists.find((p) => Number(p.id) === plId);
+            if (method === 'DELETE') {
+                writeOfflineStore({ playlists: state.playlists.filter((p) => Number(p.id) !== plId) });
+                return { ok: true };
+            }
+            if (method === 'PUT' && pl) {
+                if (body.toggle_pin) {
+                    pl.pinned_order = pl.pinned_order ? null : Date.now();
+                } else {
+                    if (body.name !== undefined) pl.name = body.name;
+                    if (body.description !== undefined) pl.description = body.description;
+                    if (body.cover_url !== undefined) pl.cover_url = body.cover_url;
+                }
+                writeOfflineStore();
+                return { playlist: pl };
+            }
+        }
+
+        const plSongsMatch = path.match(/^\/dysa\/playlists\/(\d+)\/songs$/);
+        if (plSongsMatch && method === 'POST') {
+            const plId = Number(plSongsMatch[1]);
+            const pl = state.playlists.find((p) => Number(p.id) === plId);
+            const songId = Number(body.song_id);
+            if (pl && songId) {
+                pl.song_ids = Array.isArray(pl.song_ids) ? pl.song_ids : [];
+                if (!pl.song_ids.includes(songId)) pl.song_ids.push(songId);
+                writeOfflineStore();
+            }
+            return { playlist: pl };
+        }
+
+        const plRemoveSongMatch = path.match(/^\/dysa\/playlists\/(\d+)\/songs\/(\d+)$/);
+        if (plRemoveSongMatch && method === 'DELETE') {
+            const plId = Number(plRemoveSongMatch[1]);
+            const songId = Number(plRemoveSongMatch[2]);
+            const pl = state.playlists.find((p) => Number(p.id) === plId);
+            if (pl) {
+                pl.song_ids = (pl.song_ids || []).filter((id) => Number(id) !== songId);
+                writeOfflineStore();
+            }
+            return { playlist: pl };
+        }
+
+        const plReorderMatch = path.match(/^\/dysa\/playlists\/(\d+)\/reorder$/);
+        if (plReorderMatch && method === 'PUT') {
+            const plId = Number(plReorderMatch[1]);
+            const pl = state.playlists.find((p) => Number(p.id) === plId);
+            if (pl && Array.isArray(body.song_ids)) {
+                pl.song_ids = body.song_ids.map(Number);
+                writeOfflineStore();
+            }
+            return { playlist: pl };
+        }
+
+        if (path === '/dysa/profile' && method === 'PUT') {
+            state.profile = { ...state.profile, name: body.name || state.profile.name, bio: body.bio ?? state.profile.bio };
+            writeOfflineStore();
+            return { profile: state.profile };
+        }
+
+        const followMatch = path.match(/^\/dysa\/artists\/(\d+)\/follow$/);
+        if (followMatch && method === 'POST') {
+            const artistId = Number(followMatch[1]);
+            const artist = state.artists.find((a) => Number(a.id) === artistId);
+            if (artist) {
+                artist.is_followed = !artist.is_followed;
+                writeOfflineStore();
+            }
+            return { followed: Boolean(artist?.is_followed) };
+        }
+
+        if (path === '/dysa/artist/info') {
+            const name = (parsedUrl.searchParams.get('name') || '').toLowerCase();
+            const artist = state.artists.find((a) => (a.name || '').toLowerCase() === name) || null;
+            return { artist };
+        }
+
+        if (path === '/dysa/catalog/trending') {
+            return { tracks: [] };
+        }
+
+        if (path === '/dysa/lyrics/fetch' || path === '/dysa/lyrics/candidates') {
+            return { lrc_lyrics: null, candidates: [] };
+        }
+
+        return { ok: true, offline: true };
+    }
+
     async function apiFetch(url, options = {}) {
+        if (isStandalone && String(url).startsWith('/dysa/')) {
+            return handleOfflineApi(url, options);
+        }
         const headers = {
             'Accept': 'application/json',
             'X-CSRF-TOKEN': csrfToken,
@@ -822,12 +1061,12 @@
         updateMediaSession(song);
         syncPipState();
 
-        if (!song.lrc_lyrics) {
+        if (!song.lrc_lyrics && !isStandalone) {
             fetchLyricsAsync(song);
         }
 
-        let audioSrc = song.id ? (song.file_url || `/stream/proxy/${song.id}`) : '';
-        if (!audioSrc && autoplay) {
+        let audioSrc = song.id ? (song.file_url || (isStandalone ? '' : `/stream/proxy/${song.id}`)) : '';
+        if (!audioSrc && autoplay && !isStandalone) {
             setBuffering(true);
             const saved = await ensureTrackPersisted(song);
             if (saved && saved.file_url) {
@@ -840,9 +1079,9 @@
 
         if (audioSrc) {
             const sep = audioSrc.includes('?') ? '&' : '?';
-            const bustedSrc = `${audioSrc}${sep}_t=${Date.now()}`;
+            const finalSrc = isStandalone ? audioSrc : `${audioSrc}${sep}_t=${Date.now()}`;
             if (autoplay) setBuffering(true);
-            nextDeck.src = bustedSrc;
+            nextDeck.src = finalSrc;
             nextDeck.load();
         }
         nextDeck.playbackRate = state.speed;
@@ -2967,7 +3206,20 @@
         });
     }
 
-    function init() {
+    async function init() {
+        if (isStandalone && state.songs.length === 0) {
+            try {
+                const res = await fetch('./data/catalog.json');
+                if (res.ok) {
+                    const catalog = await res.json();
+                    if (Array.isArray(catalog.songs)) state.songs = catalog.songs;
+                    if (Array.isArray(catalog.artists)) state.artists = catalog.artists;
+                }
+            } catch {}
+        }
+
+        hydrateOfflineState();
+
         if (dom.muteBtn) dom.muteBtn.innerHTML = SVG.volOn;
         updatePlayButtonUI();
         buildEqBands();
@@ -2990,14 +3242,16 @@
             loadSong(state.songs[0].id, false);
         }
 
-        apiFetch('/dysa/catalog/trending')
-            .then((res) => {
-                const tracks = Array.isArray(res.tracks) ? res.tracks : [];
-                registerOnlineTracks(tracks);
-                state.trendingTracks = tracks;
-                renderHomeView();
-            })
-            .catch(() => {});
+        if (!isStandalone) {
+            apiFetch('/dysa/catalog/trending')
+                .then((res) => {
+                    const tracks = Array.isArray(res.tracks) ? res.tracks : [];
+                    registerOnlineTracks(tracks);
+                    state.trendingTracks = tracks;
+                    renderHomeView();
+                })
+                .catch(() => {});
+        }
     }
 
     init();
