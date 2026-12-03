@@ -435,6 +435,7 @@ html, body {
 .main-panel {
   padding: 18px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 /* ==========================================================================
@@ -1092,28 +1093,29 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
   width: 100%;
+  box-sizing: border-box;
   padding-right: 4px;
 }
 
 .lyrics-toolbar .mini-btn {
-  height: 28px;
-  padding: 0 10px;
-  font-size: 11.5px;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
 .offset-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
+  gap: 5px;
+  padding: 3px 7px;
   border-radius: 9999px;
   background: var(--glass-bg-subtle);
   border: var(--glass-border);
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-secondary);
 }
 

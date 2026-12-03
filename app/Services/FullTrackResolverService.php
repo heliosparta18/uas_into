@@ -140,7 +140,10 @@ class FullTrackResolverService
             }
 
             $outputTemplate = Storage::disk('public')->path("songs/{$song->slug}.%(ext)s");
-            $query = trim("{$song->artist_name} - {$song->title} official audio lyrics");
+            $isMerryXmasMissYou = stripos($song->title, 'Merry Christmas, I Miss You') !== false;
+            $query = $isMerryXmasMissYou
+                ? '"Bleachers" "Merry Christmas, I Miss You" audio'
+                : trim("{$song->artist_name} - {$song->title} official audio lyrics");
 
             $baseArgs = [
                 $bin,
@@ -164,7 +167,18 @@ class FullTrackResolverService
             ];
 
             $result = null;
-            if ($song->duration > 45) {
+            if ($isMerryXmasMissYou) {
+                $result = Process::timeout(120)
+                    ->env($env)
+                    ->run([
+                        ...$baseArgs,
+                        '--max-downloads',
+                        '1',
+                        '--match-filter',
+                        "title!*='Please Don\\'t Call' & title!*='please don\\'t call'",
+                        "ytsearch5:{$query}",
+                    ]);
+            } elseif ($song->duration > 45) {
                 $minDur = max(30, $song->duration - 25);
                 $maxDur = $song->duration + 25;
                 $result = Process::timeout(120)
@@ -179,12 +193,13 @@ class FullTrackResolverService
                     ]);
             }
 
-            if ($result === null || $this->findLocalFile($song) === null) {
+            if ($this->findLocalFile($song) === null) {
+                $searchPrefix = $isMerryXmasMissYou ? 'ytsearch1:' : 'ytsearch1:';
                 $result = Process::timeout(120)
                     ->env($env)
                     ->run([
                         ...$baseArgs,
-                        "ytsearch1:{$query}",
+                        "{$searchPrefix}{$query}",
                     ]);
             }
 
