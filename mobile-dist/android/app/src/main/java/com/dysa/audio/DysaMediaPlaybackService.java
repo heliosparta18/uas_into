@@ -10,9 +10,6 @@ import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
-import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -56,9 +53,6 @@ public class DysaMediaPlaybackService extends Service {
 
     private MediaSessionCompat mediaSession;
     private PowerManager.WakeLock wakeLock;
-    private AudioManager audioManager;
-    private AudioFocusRequest audioFocusRequest;
-    private boolean pausedByAudioFocus = false;
 
     private String currentTitle = "DYSA";
     private String currentArtist = "Dynamic Yield Streaming Audio";
@@ -71,31 +65,11 @@ public class DysaMediaPlaybackService extends Service {
     private Bitmap currentArtworkBitmap = null;
     private int currentDominantColor = 0xFFE14B5A;
 
-    private final AudioManager.OnAudioFocusChangeListener focusChangeListener = focusChange -> {
-        if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
-            if (currentIsPlaying) {
-                pausedByAudioFocus = true;
-                MainActivity.dispatchMediaCommand("pause", 0L);
-            }
-        } else if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
-            if (pausedByAudioFocus) {
-                pausedByAudioFocus = false;
-                MainActivity.dispatchMediaCommand("play", 0L);
-            }
-        } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
-            pausedByAudioFocus = false;
-            if (currentIsPlaying) {
-                MainActivity.dispatchMediaCommand("pause", 0L);
-            }
-        }
-    };
-
     @Override
     public void onCreate() {
         super.onCreate();
         createNotificationChannel();
         currentArtworkBitmap = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
-        audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
 
         mediaSession = new MediaSessionCompat(this, "DysaMediaSession");
         mediaSession.setFlags(
@@ -201,7 +175,6 @@ public class DysaMediaPlaybackService extends Service {
         }
 
         if (currentIsPlaying) {
-            requestAudioFocus();
             if (wakeLock != null && !wakeLock.isHeld()) {
                 wakeLock.acquire();
             }
@@ -238,35 +211,6 @@ public class DysaMediaPlaybackService extends Service {
         openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         startActivity(openIntent);
         MainActivity.dispatchMediaCommand("open_soundlab", 0L);
-    }
-
-    private void requestAudioFocus() {
-        if (audioManager == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (audioFocusRequest == null) {
-                AudioAttributes attrs = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build();
-                audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(attrs)
-                    .setAcceptsDelayedFocusGain(true)
-                    .setOnAudioFocusChangeListener(focusChangeListener)
-                    .build();
-            }
-            audioManager.requestAudioFocus(audioFocusRequest);
-        } else {
-            audioManager.requestAudioFocus(focusChangeListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
-        }
-    }
-
-    private void abandonAudioFocus() {
-        if (audioManager == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
-            audioManager.abandonAudioFocusRequest(audioFocusRequest);
-        } else {
-            audioManager.abandonAudioFocus(focusChangeListener);
-        }
     }
 
     private Bitmap decodeArtworkBitmap(@Nullable String rawBase64) {
@@ -457,7 +401,6 @@ public class DysaMediaPlaybackService extends Service {
 
     @Override
     public void onDestroy() {
-        abandonAudioFocus();
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
         }
