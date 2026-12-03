@@ -26,6 +26,7 @@
 /mobile-dist/www/assets/songs/*
 /mobile-dist/www/assets/covers/*
 /mobile-dist/assets/songs/*
+*.apk
 /mobile-dist/android/.gradle/
 /mobile-dist/android/app/build/
 /mobile-dist/android/build/

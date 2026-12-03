@@ -3,8 +3,12 @@
 namespace App\Console\Commands;
 
 use App\Models\Artist;
+use App\Models\LikedSong;
+use App\Models\Playlist;
 use App\Models\Song;
+use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
 
 class ExportMobileBundle extends Command
@@ -133,21 +137,52 @@ class ExportMobileBundle extends Command
             json_encode($catalogPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         );
 
-        // 5. Render welcome.blade.php to static standalone mobile-dist/index.html
+        // 5. Render welcome.blade.php as authenticated demo user so 100% of website features are rendered
+        $demoUser = User::query()->first();
+        $playlists = [];
+        $likedSongIds = [];
+
+        if ($demoUser) {
+            Auth::login($demoUser);
+            $playlists = Playlist::query()
+                ->with('songs:id')
+                ->where('user_id', $demoUser->id)
+                ->orderByRaw('CASE WHEN pinned_order IS NULL THEN 1 ELSE 0 END, pinned_order ASC, id DESC')
+                ->get()
+                ->map(fn (Playlist $pl): array => [
+                    'id' => $pl->id,
+                    'name' => $pl->name,
+                    'description' => $pl->description,
+                    'cover_url' => $pl->cover_url,
+                    'pinned_order' => $pl->pinned_order,
+                    'share_token' => $pl->share_token,
+                    'song_ids' => $pl->songs->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+                ])
+                ->values()
+                ->all();
+
+            $likedSongIds = LikedSong::query()
+                ->where('user_id', $demoUser->id)
+                ->pluck('song_id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all();
+        }
+
         $initialState = [
             'isStandalone' => true,
             'songs' => $songs,
             'artists' => $artists,
-            'playlists' => [],
-            'likedSongIds' => [],
+            'playlists' => $playlists,
+            'likedSongIds' => $likedSongIds,
             'histories' => [],
             'stats' => ['total_minutes' => 0, 'total_plays' => 0, 'top_songs' => [], 'top_artists' => []],
             'shareToken' => null,
             'isAuthenticated' => true,
             'user' => [
-                'id' => 1,
-                'name' => 'DYSA Offline',
-                'bio' => 'Menikmati musik secara offline di DYSA Mobile.',
+                'id' => $demoUser?->id ?? 1,
+                'name' => $demoUser?->name ?? 'DYSA Offline',
+                'bio' => $demoUser?->bio ?? 'Menikmati musik secara offline di DYSA Mobile.',
                 'avatar_url' => null,
                 'accent_theme' => '#FFFFFF',
                 'audio_settings' => [
@@ -163,6 +198,10 @@ class ExportMobileBundle extends Command
             'databaseConnected' => true,
             'initialState' => $initialState,
         ])->render();
+
+        if ($demoUser) {
+            Auth::logout();
+        }
 
         $appUrl = rtrim((string) config('app.url'), '/');
         $replacements = [

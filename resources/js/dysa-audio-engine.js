@@ -9,6 +9,30 @@
         || window.location.protocol === 'file:'
         || window.location.protocol === 'capacitor:'
     );
+    const isCapacitorNative = Boolean(window.Capacitor?.isNativePlatform?.())
+        || /wv|Android.*Version\/[\d.]+/i.test(navigator.userAgent);
+    let wakeLockSentinel = null;
+
+    function notifyNativeAudioState(song, playing) {
+        try {
+            if (window.DysaNativeAudio && typeof window.DysaNativeAudio.updateState === 'function') {
+                window.DysaNativeAudio.updateState(
+                    String(song?.title || 'DYSA'),
+                    String(song?.artist_name || 'Dynamic Yield Streaming Audio'),
+                    Boolean(playing)
+                );
+            }
+        } catch {}
+        if (playing && 'wakeLock' in navigator && !wakeLockSentinel) {
+            navigator.wakeLock.request('screen').then((s) => {
+                wakeLockSentinel = s;
+                s.addEventListener?.('release', () => { wakeLockSentinel = null; });
+            }).catch(() => {});
+        } else if (!playing && wakeLockSentinel) {
+            wakeLockSentinel.release().catch(() => {});
+            wakeLockSentinel = null;
+        }
+    }
     const OFFLINE_STORAGE_KEY = 'dysa_offline_state_v1';
 
     function readOfflineStore() {
@@ -418,7 +442,10 @@
         lofiOsc.start();
     }
 
-    function ensureAudioGraph() {
+    function ensureAudioGraph(forceConnect = false) {
+        if (isCapacitorNative && !forceConnect && !dsp.initialized) {
+            return;
+        }
         if (dsp.initialized) {
             if (dsp.ctx && dsp.ctx.state === 'suspended') {
                 dsp.ctx.resume().catch(() => {});
@@ -432,7 +459,12 @@
                 return;
             }
 
-            const ctx = new AudioCtx();
+            let ctx;
+            try {
+                ctx = new AudioCtx({ latencyHint: 'playback', sampleRate: 48000 });
+            } catch {
+                ctx = new AudioCtx();
+            }
             dsp.ctx = ctx;
 
             const srcA = ctx.createMediaElementSource(dom.deckA);
@@ -481,7 +513,20 @@
 
             dsp.dryGain.connect(dsp.analyser);
             dsp.wetGain.connect(dsp.analyser);
-            dsp.analyser.connect(ctx.destination);
+
+            const compressor = ctx.createDynamicsCompressor();
+            compressor.threshold.value = -12;
+            compressor.knee.value = 18;
+            compressor.ratio.value = 6;
+            compressor.attack.value = 0.003;
+            compressor.release.value = 0.2;
+
+            const masterGain = ctx.createGain();
+            masterGain.gain.value = 0.85;
+
+            dsp.analyser.connect(compressor);
+            compressor.connect(masterGain);
+            masterGain.connect(ctx.destination);
 
             initAmbientLayers(ctx);
             dsp.initialized = true;
@@ -1261,6 +1306,11 @@
         if (dom.playBtn) {
             dom.playBtn.innerHTML = state.isPlaying ? SVG.pause : SVG.play;
         }
+        const activeSong = getSongById(state.currentSongId) || state.activeOnlineTrack;
+        if ('mediaSession' in navigator) {
+            navigator.mediaSession.playbackState = state.isPlaying ? 'playing' : 'paused';
+        }
+        notifyNativeAudioState(activeSong, state.isPlaying);
     }
 
     function updateLikeUI() {
@@ -2339,6 +2389,14 @@
         navigator.mediaSession.setActionHandler('pause', togglePlay);
         navigator.mediaSession.setActionHandler('previoustrack', playPrev);
         navigator.mediaSession.setActionHandler('nexttrack', () => playNext(false));
+        try {
+            navigator.mediaSession.setActionHandler('seekto', (details) => {
+                const deck = currentDeck();
+                if (deck && typeof details?.seekTime === 'number') {
+                    deck.currentTime = details.seekTime;
+                }
+            });
+        } catch {}
     }
 
     function startVisualizerLoop() {
@@ -2843,7 +2901,7 @@
         });
         dom.eqPresetSelect?.addEventListener('change', (e) => {
             const vals = EQ_PRESETS[e.target.value] || EQ_PRESETS.Flat;
-            ensureAudioGraph();
+            ensureAudioGraph(true);
             vals.forEach((v, i) => {
                 const slider = dom.eqBandsGrid?.querySelector(`[data-eq-band="${i}"]`);
                 const lbl = document.getElementById(`eq-val-${i}`);
@@ -2857,7 +2915,7 @@
         dom.reverbWetRange?.addEventListener('input', (e) => {
             state.reverbWet = Number(e.target.value);
             if (dom.reverbWetVal) dom.reverbWetVal.textContent = `${Math.round(state.reverbWet * 100)}%`;
-            ensureAudioGraph();
+            ensureAudioGraph(true);
             applyDspState();
         });
         dom.reverbRoomRange?.addEventListener('input', (e) => {
@@ -3253,6 +3311,12 @@
                 .catch(() => {});
         }
     }
+
+    window.__DYSA_MEDIA__ = {
+        togglePlay,
+        playNext: () => playNext(false),
+        playPrev,
+    };
 
     init();
 })();
