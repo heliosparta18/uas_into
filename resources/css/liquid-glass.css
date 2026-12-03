@@ -140,6 +140,29 @@ html, body {
   gap: 8px;
 }
 
+.brand-logo-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 220ms var(--dysa-ease), opacity 180ms ease;
+}
+
+.brand-logo-btn:hover {
+  opacity: 0.9;
+  transform: scale(1.02);
+}
+
+.brand-logo-img {
+  height: 36px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
 .brand-sub {
   font-size: 11px;
   font-weight: 500;

@@ -1,5 +1,7 @@
 <header class="glass-panel topbar">
-    <div class="brand" id="brand-home">DYSA <span class="brand-sub">Dynamic Yield Streaming Audio</span></div>
+    <button type="button" class="brand brand-logo-btn" id="brand-home" aria-label="DYSA - Dynamic Yield Streaming Audio">
+        <img src="{{ asset('images/brand/dysa-logo-inline.png') }}" alt="DYSA - Dynamic Yield Streaming Audio" class="brand-logo-img">
+    </button>
 
     <div class="topbar-center">
         <button type="button" class="icon-btn" id="nav-back-btn" aria-label="Kembali" title="Kembali" disabled>&lt;</button>
