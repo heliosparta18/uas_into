@@ -1,7 +1,10 @@
 <section class="view-section" id="view-profile" aria-label="Profil Pengguna dan Statistik">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;flex-wrap:wrap;">
         <h1 style="margin:0;font-size:1.5rem;">Profil &amp; Statistik Mendengarkan</h1>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="mini-btn" id="export-backup-btn">Export Backup</button>
+            <button type="button" class="mini-btn" id="import-backup-btn">Import Backup</button>
+            <input type="file" id="import-backup-input" accept=".json,application/json" style="display:none;">
             @auth
                 <button type="button" class="mini-btn" id="logout-btn">Keluar (Logout)</button>
             @else

@@ -11,6 +11,9 @@
     );
     const isCapacitorNative = Boolean(window.Capacitor?.isNativePlatform?.())
         || /wv|Android.*Version\/[\d.]+/i.test(navigator.userAgent);
+    const hasNativeAudio = Boolean(window.DysaMediaBridge && typeof window.DysaMediaBridge.playNative === 'function');
+    let nativePosSec = 0;
+    let nativeDurSec = 0;
     let wakeLockSentinel = null;
     const artworkDataUrlCache = new Map();
 
@@ -133,10 +136,14 @@
         }
 
         const deck = currentDeck();
-        const durationMs = deck && Number.isFinite(deck.duration) && deck.duration > 0
-            ? Math.round(deck.duration * 1000)
-            : Math.round(Number(song?.duration_seconds || 0) * 1000);
-        const positionMs = deck && Number.isFinite(deck.currentTime) ? Math.round(deck.currentTime * 1000) : 0;
+        const durationMs = hasNativeAudio
+            ? Math.round((nativeDurSec || Number(song?.duration_seconds || 0)) * 1000)
+            : (deck && Number.isFinite(deck.duration) && deck.duration > 0
+                ? Math.round(deck.duration * 1000)
+                : Math.round(Number(song?.duration_seconds || 0) * 1000));
+        const positionMs = hasNativeAudio
+            ? Math.round((nativePosSec || 0) * 1000)
+            : (deck && Number.isFinite(deck.currentTime) ? Math.round(deck.currentTime * 1000) : 0);
         const isLiked = Boolean(song?.id && state.likedIds.has(Number(song.id)));
 
         try {
@@ -246,9 +253,10 @@
         lastResumeSaveAt = now;
         try {
             const deck = currentDeck();
+            const pos = hasNativeAudio ? nativePosSec : (deck && Number.isFinite(deck.currentTime) ? deck.currentTime : 0);
             const payload = {
                 songId: state.currentSongId ? Number(state.currentSongId) : null,
-                positionSec: deck && Number.isFinite(deck.currentTime) ? Number(deck.currentTime.toFixed(2)) : 0,
+                positionSec: Number((pos || 0).toFixed(2)),
                 queue: Array.isArray(state.queue) ? state.queue.slice(0, 40) : [],
                 shuffle: Boolean(state.shuffle),
                 repeatMode: state.repeatMode || 'off',
@@ -1344,6 +1352,21 @@
             audioSrc = song.file_url || song.audio_url;
         }
 
+        if (hasNativeAudio && audioSrc && !audioSrc.startsWith('http')) {
+            const resumeMs = Math.round(Number(state.pendingResumeTime || 0) * 1000);
+            state.pendingResumeTime = null;
+            nativePosSec = resumeMs / 1000;
+            nativeDurSec = Number(song?.duration_seconds || 0);
+            nextDeck.pause();
+            nextDeck.removeAttribute('src');
+            window.DysaMediaBridge.playNative(audioSrc, Boolean(autoplay), resumeMs);
+            setBuffering(false);
+            state.isPlaying = Boolean(autoplay);
+            updatePlayButtonUI();
+            if (autoplay && song.id) recordPlay(song.id);
+            return;
+        }
+
         if (audioSrc) {
             const sep = audioSrc.includes('?') ? '&' : '?';
             const finalSrc = isStandalone ? audioSrc : `${audioSrc}${sep}_t=${Date.now()}`;
@@ -1401,6 +1424,18 @@
         if (state.songs.length > 0) {
                 loadSong(state.songs[0].id, true);
             }
+            return;
+        }
+        if (hasNativeAudio) {
+            if (state.isPlaying) {
+                window.DysaMediaBridge.pauseNative();
+                state.isPlaying = false;
+            } else {
+                window.DysaMediaBridge.resumeNative();
+                state.isPlaying = true;
+            }
+            updatePlayButtonUI();
+            syncPipState();
             return;
         }
         if (deck.paused) {
@@ -2859,6 +2894,13 @@
         });
 
         dom.progressRange?.addEventListener('input', (e) => {
+            if (hasNativeAudio && nativeDurSec > 0) {
+                const targetSec = (Number(e.target.value) / 100) * nativeDurSec;
+                nativePosSec = targetSec;
+                window.DysaMediaBridge.seekNative(Math.round(targetSec * 1000));
+                updateLyricSync(targetSec);
+                return;
+            }
             const deck = currentDeck();
             if (deck && deck.duration) {
                 deck.currentTime = (Number(e.target.value) / 100) * deck.duration;
@@ -2868,11 +2910,18 @@
         dom.lyricsTrack?.addEventListener('click', (e) => {
             const line = e.target.closest('.lyric-line');
             const deck = currentDeck();
-            if (line && deck && line.dataset.time !== undefined) {
+            if (line && line.dataset.time !== undefined) {
                 const song = getSongById(state.currentSongId);
                 const offset = parseFloat(song?.lyrics_offset) || 0;
-                deck.currentTime = Math.max(0, Number(line.dataset.time) - offset);
-                updateLyricSync(deck.currentTime);
+                const targetSec = Math.max(0, Number(line.dataset.time) - offset);
+                if (hasNativeAudio) {
+                    nativePosSec = targetSec;
+                    window.DysaMediaBridge.seekNative(Math.round(targetSec * 1000));
+                    updateLyricSync(targetSec);
+                } else if (deck) {
+                    deck.currentTime = targetSec;
+                    updateLyricSync(deck.currentTime);
+                }
             }
         });
 
@@ -2959,8 +3008,23 @@
         dom.shareQuoteBtn?.addEventListener('click', openShareQuoteModal);
         dom.quoteLineSelect?.addEventListener('change', drawQuoteCanvas);
         dom.quoteDownloadBtn?.addEventListener('click', () => {
+            const fileName = `dysa-quote-${state.currentSongId || 'track'}.png`;
+            if (isCapacitorNative && navigator.share && dom.quoteCanvas?.toBlob) {
+                dom.quoteCanvas.toBlob(async (blob) => {
+                    if (!blob) return;
+                    const file = new File([blob], fileName, { type: 'image/png' });
+                    if (navigator.canShare?.({ files: [file] })) {
+                        try { await navigator.share({ files: [file], title: 'DYSA Quote' }); return; } catch {}
+                    }
+                    const link = document.createElement('a');
+                    link.download = fileName;
+                    link.href = URL.createObjectURL(blob);
+                    link.click();
+                }, 'image/png');
+                return;
+            }
             const link = document.createElement('a');
-            link.download = `dysa-quote-${state.currentSongId || 'track'}.png`;
+            link.download = fileName;
             link.href = dom.quoteCanvas.toDataURL('image/png');
             link.click();
         });
@@ -3157,6 +3221,12 @@
         });
 
         // Queue Drawer
+        document.getElementById('mobile-queue-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!state.queue.length) refreshAutoQueueMix(false);
+            else renderQueueDrawer();
+            dom.queueDrawer?.classList.toggle('is-open');
+        });
         dom.queueOpenBtn?.addEventListener('click', () => {
             if (!state.queue.length) refreshAutoQueueMix(false);
             else renderQueueDrawer();
@@ -3208,6 +3278,9 @@
                     dsp.eqFilters[i].gain.setTargetAtTime(v, dsp.ctx.currentTime, 0.03);
                 }
             });
+            if (hasNativeAudio && window.DysaMediaBridge?.setEqNative) {
+                window.DysaMediaBridge.setEqNative(presetName, JSON.stringify(vals));
+            }
             syncNativeMediaState();
         };
         window.__dysaApplyEqPreset = applyEqPreset;
@@ -3654,6 +3727,74 @@
 
         hydrateOfflineState();
 
+        document.getElementById('export-backup-btn')?.addEventListener('click', () => {
+            const data = {
+                offlineState: localStorage.getItem(OFFLINE_STORAGE_KEY),
+                resume: localStorage.getItem(RESUME_STORAGE_KEY),
+                eqPreset: localStorage.getItem('dysa_eq_preset_v1'),
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'dysa-backup.json';
+            a.click();
+            showToast('Backup diekspor');
+        });
+        const importInput = document.getElementById('import-backup-input');
+        document.getElementById('import-backup-btn')?.addEventListener('click', () => importInput?.click());
+        importInput?.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            file.text().then((txt) => {
+                const parsed = JSON.parse(txt);
+                if (parsed.offlineState) localStorage.setItem(OFFLINE_STORAGE_KEY, parsed.offlineState);
+                if (parsed.resume) localStorage.setItem(RESUME_STORAGE_KEY, parsed.resume);
+                if (parsed.eqPreset) localStorage.setItem('dysa_eq_preset_v1', parsed.eqPreset);
+                hydrateOfflineState();
+                renderPlaylistTabs();
+                renderSidebarList();
+                renderHomeView();
+                renderProfileStats();
+                showToast('Backup dipulihkan');
+            }).catch(() => showToast('File backup tidak valid'));
+        });
+
+        let barTouchX = 0;
+        let barTouchY = 0;
+        document.querySelector('.player-bar')?.addEventListener('touchstart', (e) => {
+            barTouchX = e.changedTouches[0].clientX;
+            barTouchY = e.changedTouches[0].clientY;
+        }, { passive: true });
+        document.querySelector('.player-bar')?.addEventListener('touchend', (e) => {
+            if (window.innerWidth > 768) return;
+            const dx = e.changedTouches[0].clientX - barTouchX;
+            const dy = e.changedTouches[0].clientY - barTouchY;
+            if (Math.abs(dx) > 55 && Math.abs(dy) < 40) {
+                if (dx < 0) playNext(false);
+                else playPrev();
+            }
+        }, { passive: true });
+
+        let npTouchY = 0;
+        let npTouchX = 0;
+        const npViewEl = document.getElementById('view-now-playing');
+        npViewEl?.addEventListener('touchstart', (e) => {
+            npTouchY = e.changedTouches[0].clientY;
+            npTouchX = e.changedTouches[0].clientX;
+        }, { passive: true });
+        npViewEl?.addEventListener('touchend', (e) => {
+            if (window.innerWidth > 768) return;
+            const dy = e.changedTouches[0].clientY - npTouchY;
+            const dx = e.changedTouches[0].clientX - npTouchX;
+            if (dy > 85 && Math.abs(dx) < 55 && (npViewEl.scrollTop || 0) <= 5) {
+                setView('home');
+            }
+        }, { passive: true });
+
+        if (window.innerWidth <= 768 && dom.searchInput) {
+            dom.searchInput.placeholder = 'Cari lagu, artis, atau album...';
+        }
+
         if (dom.muteBtn) dom.muteBtn.innerHTML = SVG.volOn;
         updatePlayButtonUI();
         buildEqBands();
@@ -3721,13 +3862,37 @@
         }
     }
 
+    window.dysaNativeSyncTime = (posSec, durSec, isPlaying) => {
+        nativePosSec = Number(posSec || 0);
+        if (Number(durSec) > 0) nativeDurSec = Number(durSec);
+        if (dom.currentTime) dom.currentTime.textContent = formatTime(nativePosSec);
+        if (dom.durationTime && nativeDurSec > 0) dom.durationTime.textContent = formatTime(nativeDurSec);
+        if (dom.progressRange && nativeDurSec > 0) {
+            dom.progressRange.value = String((nativePosSec / nativeDurSec) * 100);
+        }
+        updateLyricSync(nativePosSec);
+        savePlaybackResume(false);
+        if (typeof isPlaying === 'boolean' && state.isPlaying !== isPlaying) {
+            state.isPlaying = isPlaying;
+            updatePlayButtonUI();
+        }
+    };
+
+    window.dysaNativeTrackEnded = () => {
+        playNext(true);
+    };
+
     window.dysaNativeMediaControl = (action, value = 0) => {
         const deck = currentDeck();
         if (action === 'play') {
-            if (deck && deck.paused) togglePlay();
+            if (hasNativeAudio) {
+                if (!state.isPlaying) togglePlay();
+            } else if (deck && deck.paused) togglePlay();
             else if (!deck?.src && state.songs.length > 0) loadSong(state.songs[0].id, true);
         } else if (action === 'pause') {
-            if (deck && !deck.paused) togglePlay();
+            if (hasNativeAudio) {
+                if (state.isPlaying) togglePlay();
+            } else if (deck && !deck.paused) togglePlay();
         } else if (action === 'toggle' || action === 'togglePlay') {
             togglePlay();
         } else if (action === 'next' || action === 'playNext') {
@@ -3735,7 +3900,12 @@
         } else if (action === 'prev' || action === 'playPrev') {
             playPrev();
         } else if (action === 'seek') {
-            if (deck && Number.isFinite(Number(value))) {
+            if (hasNativeAudio && Number.isFinite(Number(value))) {
+                const targetSec = Math.max(0, Math.min(nativeDurSec || 0, Number(value) / 1000));
+                nativePosSec = targetSec;
+                window.DysaMediaBridge.seekNative(Math.round(targetSec * 1000));
+                updateLyricSync(targetSec);
+            } else if (deck && Number.isFinite(Number(value))) {
                 const targetSec = Math.max(0, Math.min(deck.duration || 0, Number(value) / 1000));
                 deck.currentTime = targetSec;
                 syncNativeMediaState();

@@ -99,6 +99,35 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    public static void dispatchTimeSync(double posSec, double durSec, boolean isPlaying) {
+        MainActivity activity = instanceRef.get();
+        if (activity == null || activity.getBridge() == null || activity.getBridge().getWebView() == null) {
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            WebView webView = activity.getBridge().getWebView();
+            if (webView != null) {
+                webView.evaluateJavascript(
+                    "window.dysaNativeSyncTime && window.dysaNativeSyncTime(" + posSec + ", " + durSec + ", " + isPlaying + ");",
+                    null
+                );
+            }
+        });
+    }
+
+    public static void dispatchTrackEnded() {
+        MainActivity activity = instanceRef.get();
+        if (activity == null || activity.getBridge() == null || activity.getBridge().getWebView() == null) {
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            WebView webView = activity.getBridge().getWebView();
+            if (webView != null) {
+                webView.evaluateJavascript("window.dysaNativeTrackEnded && window.dysaNativeTrackEnded();", null);
+            }
+        });
+    }
+
     private void pushServiceSync(
         String title,
         String artist,
@@ -154,6 +183,51 @@ public class MainActivity extends BridgeActivity {
     }
 
     private class DysaMediaBridge {
+        @JavascriptInterface
+        public void playNative(String fileUrl, boolean autoplay, long positionMs) {
+            isAudioPlaying = autoplay;
+            serviceStarted = true;
+            Intent intent = new Intent(MainActivity.this, DysaMediaPlaybackService.class);
+            intent.setAction(DysaMediaPlaybackService.ACTION_NATIVE_PLAY);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_FILE_URL, fileUrl);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_AUTOPLAY, autoplay);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_POSITION_MS, positionMs);
+            ContextCompat.startForegroundService(MainActivity.this, intent);
+        }
+
+        @JavascriptInterface
+        public void pauseNative() {
+            isAudioPlaying = false;
+            Intent intent = new Intent(MainActivity.this, DysaMediaPlaybackService.class);
+            intent.setAction(DysaMediaPlaybackService.ACTION_NATIVE_PAUSE);
+            startService(intent);
+        }
+
+        @JavascriptInterface
+        public void resumeNative() {
+            isAudioPlaying = true;
+            Intent intent = new Intent(MainActivity.this, DysaMediaPlaybackService.class);
+            intent.setAction(DysaMediaPlaybackService.ACTION_NATIVE_RESUME);
+            ContextCompat.startForegroundService(MainActivity.this, intent);
+        }
+
+        @JavascriptInterface
+        public void seekNative(long positionMs) {
+            Intent intent = new Intent(MainActivity.this, DysaMediaPlaybackService.class);
+            intent.setAction(DysaMediaPlaybackService.ACTION_NATIVE_SEEK);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_POSITION_MS, positionMs);
+            startService(intent);
+        }
+
+        @JavascriptInterface
+        public void setEqNative(String preset, String bandsJson) {
+            Intent intent = new Intent(MainActivity.this, DysaMediaPlaybackService.class);
+            intent.setAction(DysaMediaPlaybackService.ACTION_NATIVE_EQ);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_EQ_PRESET, preset);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_EQ_BANDS, bandsJson);
+            startService(intent);
+        }
+
         @JavascriptInterface
         public void syncState(String jsonPayload) {
             try {
