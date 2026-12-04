@@ -3606,6 +3606,8 @@
             showToast(`EQ: ${nextEq}`);
         } else if (action === 'open_soundlab') {
             dom.eqModal?.classList.add('is-open');
+            document.querySelectorAll('.soundlab-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.soundlabTab === 'eq'));
+            document.querySelectorAll('.soundlab-pane').forEach((p) => p.classList.toggle('is-active', p.dataset.soundlabPane === 'eq'));
         }
     };
 

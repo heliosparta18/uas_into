@@ -107,7 +107,7 @@ public class DysaMediaPlaybackService extends Service {
             @Override
             public void onCustomAction(String action, Bundle extras) {
                 if (ACTION_DYSA_SOUNDLAB.equals(action)) {
-                    MainActivity.dispatchMediaCommand("cycle_eq", 0L);
+                    openSoundLabInActivity();
                 } else if (ACTION_DYSA_LIKE.equals(action)) {
                     MainActivity.dispatchMediaCommand("like", 0L);
                 } else if (ACTION_DYSA_REPEAT.equals(action)) {
@@ -131,7 +131,7 @@ public class DysaMediaPlaybackService extends Service {
             String action = intent.getAction();
 
             if (ACTION_DYSA_SOUNDLAB.equals(action)) {
-                MainActivity.dispatchMediaCommand("cycle_eq", 0L);
+                openSoundLabInActivity();
                 return START_STICKY;
             } else if (ACTION_DYSA_LIKE.equals(action)) {
                 MainActivity.dispatchMediaCommand("like", 0L);
