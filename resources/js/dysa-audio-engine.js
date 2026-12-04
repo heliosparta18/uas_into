@@ -148,6 +148,7 @@
                     isPlaying: playing,
                     isLiked,
                     repeatMode: state.repeatMode || 'off',
+                    eqPreset: state.eqPreset || 'Flat',
                     durationMs,
                     positionMs,
                     artworkBase64: shouldSendArtwork ? art.dataUrl : '',
@@ -3078,6 +3079,7 @@
         });
         const applyEqPreset = (presetName) => {
             const vals = EQ_PRESETS[presetName] || EQ_PRESETS.Flat;
+            state.eqPreset = presetName;
             ensureAudioGraph(true);
             if (dom.eqPresetSelect) dom.eqPresetSelect.value = presetName;
             document.querySelectorAll('#eq-preset-pills [data-eq-preset]').forEach((b) => {
@@ -3093,7 +3095,9 @@
                     dsp.eqFilters[i].gain.setTargetAtTime(v, dsp.ctx.currentTime, 0.03);
                 }
             });
+            syncNativeMediaState();
         };
+        window.__dysaApplyEqPreset = applyEqPreset;
         dom.eqPresetSelect?.addEventListener('change', (e) => applyEqPreset(e.target.value));
         document.getElementById('eq-preset-pills')?.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-eq-preset]');
@@ -3594,6 +3598,12 @@
             toggleLike(state.currentSongId);
         } else if (action === 'repeat') {
             window.__dysaCycleRepeat?.();
+        } else if (action === 'cycle_eq') {
+            const eqOrder = ['Flat', 'Bass Boost', 'Vocal Booster', 'Acoustic', 'Electronic', 'Late Night'];
+            const cur = state.eqPreset || 'Flat';
+            const nextEq = eqOrder[(eqOrder.indexOf(cur) + 1) % eqOrder.length];
+            window.__dysaApplyEqPreset?.(nextEq);
+            showToast(`EQ: ${nextEq}`);
         } else if (action === 'open_soundlab') {
             dom.eqModal?.classList.add('is-open');
         }

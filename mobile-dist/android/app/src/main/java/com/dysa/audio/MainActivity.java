@@ -106,6 +106,7 @@ public class MainActivity extends BridgeActivity {
         boolean playing,
         boolean liked,
         String repeatMode,
+        String eqPreset,
         long durationMs,
         long positionMs,
         String artworkBase64,
@@ -124,6 +125,7 @@ public class MainActivity extends BridgeActivity {
         intent.putExtra(DysaMediaPlaybackService.EXTRA_IS_PLAYING, playing);
         intent.putExtra(DysaMediaPlaybackService.EXTRA_IS_LIKED, liked);
         intent.putExtra(DysaMediaPlaybackService.EXTRA_REPEAT_MODE, repeatMode);
+        intent.putExtra(DysaMediaPlaybackService.EXTRA_EQ_PRESET, eqPreset);
         intent.putExtra(DysaMediaPlaybackService.EXTRA_DURATION_MS, durationMs);
         intent.putExtra(DysaMediaPlaybackService.EXTRA_POSITION_MS, positionMs);
         if (artworkBase64 != null && !artworkBase64.isEmpty()) {
@@ -162,11 +164,12 @@ public class MainActivity extends BridgeActivity {
                 boolean playing = obj.optBoolean("isPlaying", false);
                 boolean liked = obj.optBoolean("isLiked", false);
                 String repeatMode = obj.optString("repeatMode", "off");
+                String eqPreset = obj.optString("eqPreset", "Flat");
                 long durationMs = obj.optLong("durationMs", 0L);
                 long positionMs = obj.optLong("positionMs", 0L);
                 String artworkBase64 = obj.optString("artworkBase64", "");
                 String dominantColorHex = obj.optString("dominantColorHex", "");
-                pushServiceSync(title, artist, album, playing, liked, repeatMode, durationMs, positionMs, artworkBase64, dominantColorHex);
+                pushServiceSync(title, artist, album, playing, liked, repeatMode, eqPreset, durationMs, positionMs, artworkBase64, dominantColorHex);
             } catch (Exception ignored) {
             }
         }

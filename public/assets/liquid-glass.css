@@ -2449,15 +2449,29 @@ html, body {
     position: relative;
     z-index: 1;
     width: 100%;
-    height: calc(100dvh - 56px - 86px);
+    flex: 1;
+    min-height: 0;
+    height: auto;
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
   }
 
-  .main-panel {
+  .workspace-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .main-panel,
+  .glass-panel.main-panel {
+    width: 100%;
     height: auto;
     min-height: 100%;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+  }
     overflow: visible;
     border: none;
     border-radius: 0;
@@ -2518,7 +2532,7 @@ html, body {
     background: rgba(30, 33, 40, 0.88) !important;
     backdrop-filter: blur(20px) saturate(115%) !important;
     -webkit-backdrop-filter: blur(20px) saturate(115%) !important;
-    transform: translate3d(-100%, 0, 0);
+    transform: translate3d(calc(-100% - 24px), 0, 0);
     visibility: hidden;
     pointer-events: none !important;
     transition: transform 300ms var(--dysa-ease), visibility 300ms ease;
@@ -2548,7 +2562,7 @@ html, body {
     background: rgba(30, 33, 40, 0.88) !important;
     backdrop-filter: blur(20px) saturate(115%) !important;
     -webkit-backdrop-filter: blur(20px) saturate(115%) !important;
-    transform: translate3d(100%, 0, 0);
+    transform: translate3d(calc(100% + 24px), 0, 0);
     visibility: hidden;
     pointer-events: none !important;
     transition: transform 300ms var(--dysa-ease), visibility 300ms ease;

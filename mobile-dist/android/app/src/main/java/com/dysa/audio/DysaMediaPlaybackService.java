@@ -48,6 +48,7 @@ public class DysaMediaPlaybackService extends Service {
     public static final String EXTRA_POSITION_MS = "position_ms";
     public static final String EXTRA_ARTWORK_BASE64 = "artwork_base64";
     public static final String EXTRA_DOMINANT_COLOR = "dominant_color_hex";
+    public static final String EXTRA_EQ_PRESET = "eq_preset";
 
     public static volatile Bitmap pendingArtworkBitmap = null;
 
@@ -60,6 +61,7 @@ public class DysaMediaPlaybackService extends Service {
     private boolean currentIsPlaying = false;
     private boolean currentIsLiked = false;
     private String currentRepeatMode = "off";
+    private String currentEqPreset = "Flat";
     private long currentDurationMs = 0L;
     private long currentPositionMs = 0L;
     private Bitmap currentArtworkBitmap = null;
@@ -105,7 +107,7 @@ public class DysaMediaPlaybackService extends Service {
             @Override
             public void onCustomAction(String action, Bundle extras) {
                 if (ACTION_DYSA_SOUNDLAB.equals(action)) {
-                    openSoundLabInActivity();
+                    MainActivity.dispatchMediaCommand("cycle_eq", 0L);
                 } else if (ACTION_DYSA_LIKE.equals(action)) {
                     MainActivity.dispatchMediaCommand("like", 0L);
                 } else if (ACTION_DYSA_REPEAT.equals(action)) {
@@ -129,7 +131,7 @@ public class DysaMediaPlaybackService extends Service {
             String action = intent.getAction();
 
             if (ACTION_DYSA_SOUNDLAB.equals(action)) {
-                openSoundLabInActivity();
+                MainActivity.dispatchMediaCommand("cycle_eq", 0L);
                 return START_STICKY;
             } else if (ACTION_DYSA_LIKE.equals(action)) {
                 MainActivity.dispatchMediaCommand("like", 0L);
@@ -154,6 +156,8 @@ public class DysaMediaPlaybackService extends Service {
                 currentIsLiked = intent.getBooleanExtra(EXTRA_IS_LIKED, false);
                 String rep = intent.getStringExtra(EXTRA_REPEAT_MODE);
                 if (rep != null && !rep.isEmpty()) currentRepeatMode = rep;
+                String eq = intent.getStringExtra(EXTRA_EQ_PRESET);
+                if (eq != null && !eq.isEmpty()) currentEqPreset = eq;
                 currentDurationMs = Math.max(0L, intent.getLongExtra(EXTRA_DURATION_MS, 0L));
                 currentPositionMs = Math.max(0L, intent.getLongExtra(EXTRA_POSITION_MS, 0L));
 
@@ -348,7 +352,7 @@ public class DysaMediaPlaybackService extends Service {
             .setSmallIcon(R.drawable.ic_stat_dysa)
             .setContentTitle(currentTitle)
             .setContentText(currentArtist)
-            .setSubText(currentAlbum)
+            .setSubText("EQ: " + currentEqPreset)
             .setContentIntent(contentIntent)
             .setOngoing(currentIsPlaying)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
