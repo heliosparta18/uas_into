@@ -2673,6 +2673,58 @@ html, body {
     font-size: 11px;
   }
 
+  .np-mobile-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 4px 2px;
+  }
+
+  .np-seek-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.78);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .np-btn-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .np-btn-row .play-circle-btn {
+    width: 48px;
+    height: 48px;
+  }
+
+  .np-btn-row .icon-btn.is-active {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  body.np-lyrics-focused .hero-cover-wrap {
+    display: none !important;
+  }
+
+  body.np-lyrics-focused .lyrics-stage {
+    max-height: 60dvh !important;
+  }
+
+  .track-more-btn {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    margin-left: auto;
+    font-size: 16px;
+    color: var(--text-muted);
+  }
+
   .lyrics-stage {
     width: 100%;
     min-height: 36dvh;
@@ -3136,6 +3188,39 @@ html, body {
   .eq-bands-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+
+/* Theme Modes & Dynamic Accent Backdrop */
+.np-mobile-controls {
+  display: none;
+}
+
+#view-now-playing {
+  background: radial-gradient(circle at 50% 15%, color-mix(in srgb, var(--dysa-accent-bg, #334155) 28%, transparent), transparent 70%);
+  transition: background 450ms ease;
+}
+
+body[data-dysa-theme="dynamic"] .glass-panel.main-panel,
+body[data-dysa-theme="dynamic"] .player-bar {
+  background: color-mix(in srgb, var(--dysa-accent-bg, #22252d) 24%, rgba(20, 22, 28, 0.84)) !important;
+}
+
+body[data-dysa-theme="amoled"] .bg-3d-stage,
+body[data-dysa-theme="amoled"] .bg-scrim {
+  background: #000000 !important;
+  opacity: 1 !important;
+}
+
+body[data-dysa-theme="amoled"] .glass-panel,
+body[data-dysa-theme="amoled"] .topbar,
+body[data-dysa-theme="amoled"] .player-bar,
+body[data-dysa-theme="amoled"] #mobile-bottom-nav,
+body[data-dysa-theme="amoled"] #left-sidebar,
+body[data-dysa-theme="amoled"] #right-sidebar,
+body[data-dysa-theme="amoled"] .lyrics-stage {
+  background: #000000 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* Spinning Disc Cover Art */

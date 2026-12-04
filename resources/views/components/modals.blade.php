@@ -6,7 +6,14 @@
     </div>
     <div class="section-heading">Sedang Diputar</div>
     <div id="queue-now-playing"></div>
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+    <div style="display:flex;gap:6px;margin:6px 0;" id="multi-queue-tabs">
+        <button type="button" class="mini-btn is-active" data-queue-slot="0">Antrian 1</button>
+        <button type="button" class="mini-btn" data-queue-slot="1">Antrian 2</button>
+        <button type="button" class="mini-btn" data-queue-slot="2">Antrian 3</button>
+        <button type="button" class="mini-btn" id="add-bookmark-btn" title="Tandai menit ini">+ Bookmark</button>
+    </div>
+    <div id="queue-bookmarks-list" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px;">
         <span class="section-heading" id="queue-mix-label">Berikutnya di Antrian</span>
         <div style="display:flex;gap:6px;">
             <button type="button" class="mini-btn" id="queue-mix-shuffle-btn">Mix Baru</button>
@@ -97,6 +104,7 @@
                         <select id="sleep-select" class="sort-select">
                             <option value="off">Mati</option><option value="15">15 menit</option><option value="30">30 menit</option>
                             <option value="45">45 menit</option><option value="60">1 jam</option><option value="end">Akhir lagu ini</option>
+                            <option value="tracks:2">Setelah 2 lagu</option><option value="tracks:5">Setelah 5 lagu</option>
                         </select>
                     </div>
                 </div>

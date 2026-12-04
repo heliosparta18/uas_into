@@ -73,6 +73,8 @@
     <div class="sidebar-head">
         <h2 class="section-heading">Koleksi</h2>
         <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="mini-btn" id="mobile-import-songs-btn" title="Tambah MP3 dari HP">+ Lagu HP</button>
+            <input type="file" id="local-audio-import-input" accept="audio/*" multiple style="display:none;">
             <button type="button" class="mini-btn" id="open-create-playlist-btn">+ Buat Playlist</button>
             <button type="button" class="icon-btn mobile-only-btn" id="mobile-close-left" aria-label="Tutup Koleksi">×</button>
         </div>
@@ -135,6 +137,21 @@
             </div>
             <div class="lyrics-stage" id="lyrics-stage" aria-live="polite">
                 <div class="lyrics-track" id="lyrics-track"></div>
+            </div>
+            <div class="np-mobile-controls" id="np-mobile-controls">
+                <div class="np-seek-row">
+                    <span id="np-cur-time">0:00</span>
+                    <input type="range" class="glass-range" id="np-seek-range" min="0" max="100" value="0" step="0.1" aria-label="Posisi lagu">
+                    <span id="np-dur-time">0:00</span>
+                </div>
+                <div class="np-btn-row">
+                    <button type="button" class="icon-btn" id="np-shuffle-btn" aria-label="Shuffle">S</button>
+                    <button type="button" class="icon-btn" id="np-prev-btn" aria-label="Sebelumnya">&laquo;</button>
+                    <button type="button" class="play-circle-btn" id="np-play-btn" aria-label="Putar atau jeda"></button>
+                    <button type="button" class="icon-btn" id="np-next-btn" aria-label="Berikutnya">&raquo;</button>
+                    <button type="button" class="icon-btn" id="np-repeat-btn" aria-label="Repeat">R</button>
+                    <button type="button" class="mini-btn" id="np-lyrics-toggle">Fokus Lirik</button>
+                </div>
             </div>
         </div>
     </div>
@@ -234,6 +251,19 @@
         <div class="right-subcard"><div class="section-heading">Total Waktu Dengar</div><strong style="font-size:1.3rem;" id="stat-minutes">0 mnt</strong></div>
         <div class="right-subcard"><div class="section-heading">Total Putar</div><strong style="font-size:1.3rem;" id="stat-plays">0</strong></div>
         <div class="right-subcard"><div class="section-heading">Lagu Disukai</div><strong style="font-size:1.3rem;" id="stat-likes">0</strong></div>
+    </div>
+
+    <div class="right-subcard" style="display:grid;gap:10px;margin-bottom:18px;">
+        <div class="section-heading">Tema Tampilan &amp; Bluetooth</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;" id="theme-mode-pills">
+            <button type="button" class="mini-btn is-active" data-theme-mode="glass">Smoked Glass</button>
+            <button type="button" class="mini-btn" data-theme-mode="dynamic">Dynamic Color</button>
+            <button type="button" class="mini-btn" data-theme-mode="amoled">AMOLED Black</button>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;">
+            <input type="checkbox" id="bt-autoplay-toggle">
+            <span>Auto-Play saat tersambung Bluetooth / Headset</span>
+        </label>
     </div>
 
     <form id="profile-form" class="right-subcard" style="display:grid;gap:10px;margin-bottom:18px;">
@@ -380,7 +410,14 @@
     </div>
     <div class="section-heading">Sedang Diputar</div>
     <div id="queue-now-playing"></div>
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+    <div style="display:flex;gap:6px;margin:6px 0;" id="multi-queue-tabs">
+        <button type="button" class="mini-btn is-active" data-queue-slot="0">Antrian 1</button>
+        <button type="button" class="mini-btn" data-queue-slot="1">Antrian 2</button>
+        <button type="button" class="mini-btn" data-queue-slot="2">Antrian 3</button>
+        <button type="button" class="mini-btn" id="add-bookmark-btn" title="Tandai menit ini">+ Bookmark</button>
+    </div>
+    <div id="queue-bookmarks-list" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px;">
         <span class="section-heading" id="queue-mix-label">Berikutnya di Antrian</span>
         <div style="display:flex;gap:6px;">
             <button type="button" class="mini-btn" id="queue-mix-shuffle-btn">Mix Baru</button>
@@ -471,6 +508,7 @@
                         <select id="sleep-select" class="sort-select">
                             <option value="off">Mati</option><option value="15">15 menit</option><option value="30">30 menit</option>
                             <option value="45">45 menit</option><option value="60">1 jam</option><option value="end">Akhir lagu ini</option>
+                            <option value="tracks:2">Setelah 2 lagu</option><option value="tracks:5">Setelah 5 lagu</option>
                         </select>
                     </div>
                 </div>

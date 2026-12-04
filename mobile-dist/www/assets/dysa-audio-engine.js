@@ -147,6 +147,9 @@
         const isLiked = Boolean(song?.id && state.likedIds.has(Number(song.id)));
 
         try {
+            if (art?.dominantHex) {
+                document.documentElement.style.setProperty('--dysa-accent-bg', art.dominantHex);
+            }
             if (window.DysaMediaBridge && typeof window.DysaMediaBridge.syncState === 'function') {
                 window.DysaMediaBridge.syncState(JSON.stringify({
                     title: String(song?.title || 'DYSA'),
@@ -782,6 +785,13 @@
             dsp.dryGain.gain.setTargetAtTime(Math.max(0.45, 1 - state.reverbWet * 0.4), dsp.ctx.currentTime, 0.04);
             dsp.karaokeNotch.gain.setTargetAtTime(state.karaokeActive ? -14 : 0, dsp.ctx.currentTime, 0.05);
         }
+        if (hasNativeAudio) {
+            window.DysaMediaBridge.setDspNative?.(
+                Number(state.speed || 1),
+                state.vibe === 'slowed' ? 650 : 0,
+                state.spatial8DActive ? 750 : 0
+            );
+        }
         if (state.spatial8DActive && !dsp.panTimer) {
             dsp.panTimer = setInterval(() => {
                 dsp.panPhase += 0.045;
@@ -1352,7 +1362,7 @@
             audioSrc = song.file_url || song.audio_url;
         }
 
-        if (hasNativeAudio && audioSrc && !audioSrc.startsWith('http')) {
+        if (hasNativeAudio && audioSrc && !audioSrc.startsWith('http') && !audioSrc.startsWith('blob:')) {
             const resumeMs = Math.round(Number(state.pendingResumeTime || 0) * 1000);
             state.pendingResumeTime = null;
             nativePosSec = resumeMs / 1000;
@@ -1426,7 +1436,7 @@
             }
             return;
         }
-        if (hasNativeAudio) {
+        if (hasNativeAudio && !getSongById(state.currentSongId)?.isLocalImport) {
             if (state.isPlaying) {
                 window.DysaMediaBridge.pauseNative();
                 state.isPlaying = false;
@@ -1566,6 +1576,10 @@
     function updatePlayButtonUI() {
         if (dom.playBtn) {
             dom.playBtn.innerHTML = state.isPlaying ? SVG.pause : SVG.play;
+        }
+        const npPlay = document.getElementById('np-play-btn');
+        if (npPlay) {
+            npPlay.innerHTML = state.isPlaying ? SVG.pause : SVG.play;
         }
         [dom.playerCover, dom.heroCover, dom.rightCover].forEach((img) => {
             if (!img) return;
@@ -1771,13 +1785,14 @@
         }
 
         dom.playlistBox.innerHTML = pool.map((s, idx) => `
-            <button type="button" class="track-item song-item ${Number(s.id) === state.currentSongId ? 'is-active' : ''}" data-song-id="${s.id}" data-song-index="${idx}">
+            <div class="track-item song-item ${Number(s.id) === state.currentSongId ? 'is-active' : ''}" data-song-id="${s.id}" data-song-index="${idx}" role="button" tabindex="0">
                 <img class="track-item-cover" src="${esc(safeCover(s.cover_url))}" alt="" onerror="this.src='${FALLBACK_COVER}'">
                 <div class="library-meta">
                     <div class="library-title">${esc(s.title)}</div>
                     <div class="library-sub">${esc(s.artist_name)}</div>
                 </div>
-            </button>
+                <button type="button" class="icon-btn track-more-btn" data-song-menu="${s.id}" aria-label="Menu lagu">⋮</button>
+            </div>
         `).join('');
     }
 
@@ -2798,6 +2813,12 @@
             if (dom.progressRange && dur > 0) {
                 dom.progressRange.value = String((cur / dur) * 100);
             }
+            const npCur = document.getElementById('np-cur-time');
+            const npDur = document.getElementById('np-dur-time');
+            const npSeek = document.getElementById('np-seek-range');
+            if (npCur) npCur.textContent = formatTime(cur);
+            if (npDur) npDur.textContent = formatTime(dur);
+            if (npSeek && dur > 0) npSeek.value = String((cur / dur) * 100);
             updateLyricSync(cur);
             savePlaybackResume(false);
 
@@ -2914,7 +2935,7 @@
                 const song = getSongById(state.currentSongId);
                 const offset = parseFloat(song?.lyrics_offset) || 0;
                 const targetSec = Math.max(0, Number(line.dataset.time) - offset);
-                if (hasNativeAudio) {
+                if (hasNativeAudio && !getSongById(state.currentSongId)?.isLocalImport) {
                     nativePosSec = targetSec;
                     window.DysaMediaBridge.seekNative(Math.round(targetSec * 1000));
                     updateLyricSync(targetSec);
@@ -3313,7 +3334,24 @@
         dom.sleepSelect?.addEventListener('change', (e) => {
             state.sleepTimerMode = e.target.value;
             clearTimeout(state.sleepTimerTimeout);
-            if (state.sleepTimerMode !== 'off' && state.sleepTimerMode !== 'end') {
+            if (hasNativeAudio && window.DysaMediaBridge?.setSleepTimerNative) {
+                if (state.sleepTimerMode.startsWith('tracks:')) {
+                    const trk = Number(state.sleepTimerMode.split(':')[1] || 0);
+                    window.DysaMediaBridge.setSleepTimerNative(0, trk);
+                    showToast(`Sleep timer: berhenti setelah ${trk} lagu`);
+                } else if (state.sleepTimerMode === 'end') {
+                    window.DysaMediaBridge.setSleepTimerNative(0, 1);
+                    showToast('Sleep timer: akhir lagu ini');
+                } else if (state.sleepTimerMode !== 'off') {
+                    const mins = Number(state.sleepTimerMode);
+                    window.DysaMediaBridge.setSleepTimerNative(mins, 0);
+                    showToast(`Sleep timer aktif: ${mins} menit`);
+                } else {
+                    window.DysaMediaBridge.setSleepTimerNative(0, 0);
+                }
+                return;
+            }
+            if (state.sleepTimerMode !== 'off' && state.sleepTimerMode !== 'end' && !state.sleepTimerMode.startsWith('tracks:')) {
                 const mins = Number(state.sleepTimerMode);
                 state.sleepTimerTimeout = setTimeout(() => {
                     currentDeck()?.pause();
@@ -3600,6 +3638,18 @@
         });
 
         leftSidebarEl?.addEventListener('click', (e) => {
+            const menuBtn = e.target.closest('[data-song-menu]');
+            if (menuBtn && dom.contextMenu) {
+                e.preventDefault();
+                e.stopPropagation();
+                state.contextSongId = Number(menuBtn.dataset.songMenu);
+                renderContextPlaylistSubmenu();
+                const rect = menuBtn.getBoundingClientRect();
+                dom.contextMenu.style.left = `${Math.max(12, Math.min(window.innerWidth - 220, rect.left - 170))}px`;
+                dom.contextMenu.style.top = `${Math.max(60, Math.min(window.innerHeight - 260, rect.bottom + 4))}px`;
+                dom.contextMenu.classList.add('is-open');
+                return;
+            }
             const songEl = e.target.closest('[data-song-id], .song-item');
             if (songEl) {
                 e.preventDefault();
@@ -3795,6 +3845,152 @@
             dom.searchInput.placeholder = 'Cari lagu, artis, atau album...';
         }
 
+        // Now Playing Mobile Controls
+        document.getElementById('np-play-btn')?.addEventListener('click', togglePlay);
+        document.getElementById('np-prev-btn')?.addEventListener('click', playPrev);
+        document.getElementById('np-next-btn')?.addEventListener('click', () => playNext(false));
+        document.getElementById('np-shuffle-btn')?.addEventListener('click', () => {
+            dom.shuffleBtn?.click();
+            document.getElementById('np-shuffle-btn')?.classList.toggle('is-active', state.shuffle);
+        });
+        document.getElementById('np-repeat-btn')?.addEventListener('click', () => {
+            window.__dysaCycleRepeat?.();
+            document.getElementById('np-repeat-btn')?.classList.toggle('is-active', state.repeatMode !== 'off');
+        });
+        document.getElementById('np-lyrics-toggle')?.addEventListener('click', (e) => {
+            const on = document.body.classList.toggle('np-lyrics-focused');
+            e.target.textContent = on ? 'Tutup Fokus' : 'Fokus Lirik';
+        });
+        document.getElementById('np-seek-range')?.addEventListener('input', (e) => {
+            if (dom.progressRange) {
+                dom.progressRange.value = e.target.value;
+                dom.progressRange.dispatchEvent(new Event('input'));
+            }
+        });
+
+        // Theme Mode & Bluetooth Auto-Play
+        const applyThemeMode = (mode) => {
+            document.body.dataset.dysaTheme = mode;
+            document.querySelectorAll('#theme-mode-pills [data-theme-mode]').forEach((b) => {
+                b.classList.toggle('is-active', b.dataset.themeMode === mode);
+            });
+            try { localStorage.setItem('dysa_theme_mode_v1', mode); } catch {}
+        };
+        applyThemeMode((() => { try { return localStorage.getItem('dysa_theme_mode_v1') || 'glass'; } catch { return 'glass'; } })());
+        document.getElementById('theme-mode-pills')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-theme-mode]');
+            if (btn) applyThemeMode(btn.dataset.themeMode);
+        });
+        const btToggle = document.getElementById('bt-autoplay-toggle');
+        if (btToggle) {
+            try { btToggle.checked = localStorage.getItem('dysa_bt_autoplay_v1') === '1'; } catch {}
+            window.DysaMediaBridge?.setBtAutoPlayNative?.(btToggle.checked);
+            btToggle.addEventListener('change', () => {
+                try { localStorage.setItem('dysa_bt_autoplay_v1', btToggle.checked ? '1' : '0'); } catch {}
+                window.DysaMediaBridge?.setBtAutoPlayNative?.(btToggle.checked);
+            });
+        }
+
+        // Multiple Queues (3 Slots) & Audio Bookmarks
+        let activeQueueSlot = 0;
+        const readMultiQueues = () => { try { return JSON.parse(localStorage.getItem('dysa_multi_queues_v1') || '[[],[],[]]'); } catch { return [[], [], []]; } };
+        const writeMultiQueues = (qs) => { try { localStorage.setItem('dysa_multi_queues_v1', JSON.stringify(qs)); } catch {} };
+        document.getElementById('multi-queue-tabs')?.addEventListener('click', (e) => {
+            const tab = e.target.closest('[data-queue-slot]');
+            if (!tab) return;
+            const qs = readMultiQueues();
+            qs[activeQueueSlot] = [...state.queue];
+            activeQueueSlot = Number(tab.dataset.queueSlot);
+            state.queue = Array.isArray(qs[activeQueueSlot]) ? qs[activeQueueSlot] : [];
+            writeMultiQueues(qs);
+            document.querySelectorAll('#multi-queue-tabs [data-queue-slot]').forEach((b) => b.classList.toggle('is-active', b === tab));
+            renderQueueDrawer();
+        });
+        const renderBookmarks = () => {
+            const box = document.getElementById('queue-bookmarks-list');
+            if (!box) return;
+            let bms = [];
+            try { bms = JSON.parse(localStorage.getItem('dysa_bookmarks_v1') || '[]'); } catch {}
+            box.innerHTML = bms.map((b, i) => `<button type="button" class="mini-btn" data-bm-idx="${i}">${esc(b.label)}</button>`).join('');
+        };
+        renderBookmarks();
+        document.getElementById('add-bookmark-btn')?.addEventListener('click', () => {
+            const song = getSongById(state.currentSongId);
+            if (!song) return;
+            const sec = Math.floor(hasNativeAudio ? nativePosSec : (currentDeck()?.currentTime || 0));
+            let bms = [];
+            try { bms = JSON.parse(localStorage.getItem('dysa_bookmarks_v1') || '[]'); } catch {}
+            bms.unshift({ songId: song.id, sec, label: `${song.title.slice(0, 12)} @ ${formatTime(sec)}` });
+            try { localStorage.setItem('dysa_bookmarks_v1', JSON.stringify(bms.slice(0, 8))); } catch {}
+            renderBookmarks();
+            showToast(`Bookmark disimpan (${formatTime(sec)})`);
+        });
+        document.getElementById('queue-bookmarks-list')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-bm-idx]');
+            if (!btn) return;
+            let bms = [];
+            try { bms = JSON.parse(localStorage.getItem('dysa_bookmarks_v1') || '[]'); } catch {}
+            const bm = bms[Number(btn.dataset.bmIdx)];
+            if (bm) {
+                state.pendingResumeTime = bm.sec;
+                loadSong(bm.songId, true);
+                dom.queueDrawer?.classList.remove('is-open');
+            }
+        });
+
+        // Local Device Audio Import (IndexedDB)
+        const openLocalDb = () => new Promise((resolve, reject) => {
+            const req = indexedDB.open('dysa_local_db', 1);
+            req.onupgradeneeded = () => { req.result.createObjectStore('tracks', { keyPath: 'id' }); };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+        const loadImportedTracks = async () => {
+            try {
+                const db = await openLocalDb();
+                const tx = db.transaction('tracks', 'readonly');
+                const req = tx.objectStore('tracks').getAll();
+                req.onsuccess = () => {
+                    const list = Array.isArray(req.result) ? req.result : [];
+                    list.forEach((item) => {
+                        if (!getSongById(item.id) && item.blob) {
+                            state.songs.push({
+                                id: item.id,
+                                title: item.title,
+                                artist_name: item.artist_name || 'Lagu Lokal HP',
+                                album_name: 'Memori Perangkat',
+                                file_url: URL.createObjectURL(item.blob),
+                                cover_url: null,
+                                isLocalImport: true,
+                            });
+                        }
+                    });
+                    if (list.length) { renderSidebarList(); renderHomeView(); }
+                };
+            } catch {}
+        };
+        loadImportedTracks();
+        const localInput = document.getElementById('local-audio-import-input');
+        document.getElementById('mobile-import-songs-btn')?.addEventListener('click', () => localInput?.click());
+        localInput?.addEventListener('change', async (e) => {
+            const files = Array.from(e.target.files || []);
+            if (!files.length) return;
+            try {
+                const db = await openLocalDb();
+                const tx = db.transaction('tracks', 'readwrite');
+                const store = tx.objectStore('tracks');
+                files.forEach((f, idx) => {
+                    const id = Date.now() + idx;
+                    const title = f.name.replace(/\.[^.]+$/, '');
+                    store.put({ id, title, artist_name: 'Lagu Lokal HP', blob: f });
+                    state.songs.push({ id, title, artist_name: 'Lagu Lokal HP', album_name: 'Memori Perangkat', file_url: URL.createObjectURL(f), cover_url: null, isLocalImport: true });
+                });
+                renderSidebarList();
+                renderHomeView();
+                showToast(`${files.length} lagu HP ditambahkan`);
+            } catch { showToast('Gagal membaca file audio'); }
+        });
+
         if (dom.muteBtn) dom.muteBtn.innerHTML = SVG.volOn;
         updatePlayButtonUI();
         buildEqBands();
@@ -3870,6 +4066,12 @@
         if (dom.progressRange && nativeDurSec > 0) {
             dom.progressRange.value = String((nativePosSec / nativeDurSec) * 100);
         }
+        const npCur = document.getElementById('np-cur-time');
+        const npDur = document.getElementById('np-dur-time');
+        const npSeek = document.getElementById('np-seek-range');
+        if (npCur) npCur.textContent = formatTime(nativePosSec);
+        if (npDur && nativeDurSec > 0) npDur.textContent = formatTime(nativeDurSec);
+        if (npSeek && nativeDurSec > 0) npSeek.value = String((nativePosSec / nativeDurSec) * 100);
         updateLyricSync(nativePosSec);
         savePlaybackResume(false);
         if (typeof isPlaying === 'boolean' && state.isPlaying !== isPlaying) {
@@ -3885,12 +4087,12 @@
     window.dysaNativeMediaControl = (action, value = 0) => {
         const deck = currentDeck();
         if (action === 'play') {
-            if (hasNativeAudio) {
+            if (hasNativeAudio && !getSongById(state.currentSongId)?.isLocalImport) {
                 if (!state.isPlaying) togglePlay();
             } else if (deck && deck.paused) togglePlay();
             else if (!deck?.src && state.songs.length > 0) loadSong(state.songs[0].id, true);
         } else if (action === 'pause') {
-            if (hasNativeAudio) {
+            if (hasNativeAudio && !getSongById(state.currentSongId)?.isLocalImport) {
                 if (state.isPlaying) togglePlay();
             } else if (deck && !deck.paused) togglePlay();
         } else if (action === 'toggle' || action === 'togglePlay') {

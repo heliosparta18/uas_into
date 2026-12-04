@@ -2,6 +2,8 @@
     <div class="sidebar-head">
         <h2 class="section-heading">Koleksi</h2>
         <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="mini-btn" id="mobile-import-songs-btn" title="Tambah MP3 dari HP">+ Lagu HP</button>
+            <input type="file" id="local-audio-import-input" accept="audio/*" multiple style="display:none;">
             <button type="button" class="mini-btn" id="open-create-playlist-btn">+ Buat Playlist</button>
             <button type="button" class="icon-btn mobile-only-btn" id="mobile-close-left" aria-label="Tutup Koleksi">×</button>
         </div>

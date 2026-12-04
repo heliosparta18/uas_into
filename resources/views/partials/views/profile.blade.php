@@ -18,6 +18,19 @@
         <div class="right-subcard"><div class="section-heading">Lagu Disukai</div><strong style="font-size:1.3rem;" id="stat-likes">0</strong></div>
     </div>
 
+    <div class="right-subcard" style="display:grid;gap:10px;margin-bottom:18px;">
+        <div class="section-heading">Tema Tampilan &amp; Bluetooth</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;" id="theme-mode-pills">
+            <button type="button" class="mini-btn is-active" data-theme-mode="glass">Smoked Glass</button>
+            <button type="button" class="mini-btn" data-theme-mode="dynamic">Dynamic Color</button>
+            <button type="button" class="mini-btn" data-theme-mode="amoled">AMOLED Black</button>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;">
+            <input type="checkbox" id="bt-autoplay-toggle">
+            <span>Auto-Play saat tersambung Bluetooth / Headset</span>
+        </label>
+    </div>
+
     <form id="profile-form" class="right-subcard" style="display:grid;gap:10px;margin-bottom:18px;">
         <div class="section-heading">Edit Profil</div>
         <input type="text" id="profile-name-input" class="glass-input" placeholder="Nama tampilan..." required>

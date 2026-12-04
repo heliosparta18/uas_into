@@ -5,16 +5,25 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.content.res.AssetFileDescriptor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.media.PlaybackParams;
+import android.media.audiofx.BassBoost;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
+import android.media.audiofx.Virtualizer;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -25,7 +34,6 @@ import android.os.SystemClock;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
-import android.util.Base64;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -46,10 +54,14 @@ public class DysaMediaPlaybackService extends Service {
     public static final String ACTION_NATIVE_RESUME = "com.dysa.audio.ACTION_NATIVE_RESUME";
     public static final String ACTION_NATIVE_SEEK = "com.dysa.audio.ACTION_NATIVE_SEEK";
     public static final String ACTION_NATIVE_EQ = "com.dysa.audio.ACTION_NATIVE_EQ";
+    public static final String ACTION_NATIVE_DSP = "com.dysa.audio.ACTION_NATIVE_DSP";
+    public static final String ACTION_NATIVE_SLEEP = "com.dysa.audio.ACTION_NATIVE_SLEEP";
+    public static final String ACTION_NATIVE_BT_PREF = "com.dysa.audio.ACTION_NATIVE_BT_PREF";
     public static final String ACTION_DYSA_SOUNDLAB = "com.dysa.audio.ACTION_DYSA_SOUNDLAB";
     public static final String ACTION_DYSA_LIKE = "com.dysa.audio.ACTION_DYSA_LIKE";
     public static final String ACTION_PLAY_PAUSE = "com.dysa.audio.ACTION_PLAY_PAUSE";
     public static final String ACTION_NEXT = "com.dysa.audio.ACTION_NEXT";
+    public static final String ACTION_PREV = "com.dysa.audio.ACTION_PREV";
     public static final String ACTION_DYSA_REPEAT = "com.dysa.audio.ACTION_DYSA_REPEAT";
 
     public static final String EXTRA_TITLE = "title";
@@ -65,20 +77,37 @@ public class DysaMediaPlaybackService extends Service {
     public static final String EXTRA_AUTOPLAY = "autoplay";
     public static final String EXTRA_EQ_BANDS = "eq_bands";
     public static final String EXTRA_DOMINANT_COLOR = "dominant_color_hex";
+    public static final String EXTRA_SPEED = "speed";
+    public static final String EXTRA_BASS_STRENGTH = "bass_strength";
+    public static final String EXTRA_VIRT_STRENGTH = "virt_strength";
+    public static final String EXTRA_SLEEP_MINUTES = "sleep_minutes";
+    public static final String EXTRA_SLEEP_TRACKS = "sleep_tracks";
+    public static final String EXTRA_BT_AUTOPLAY = "bt_autoplay";
 
     public static volatile Bitmap pendingArtworkBitmap = null;
 
     private MediaSessionCompat mediaSession;
     private PowerManager.WakeLock wakeLock;
+    private AudioManager audioManager;
     private MediaPlayer nativePlayer;
     private Equalizer nativeEq;
     private LoudnessEnhancer loudnessEnhancer;
+    private BassBoost bassBoost;
+    private Virtualizer virtualizer;
     private boolean playerPrepared = false;
     private boolean pendingAutoplay = false;
     private long pendingSeekMs = 0L;
     private float currentPlaybackSpeed = 1.0f;
+    private int currentBassStrength = 0;
+    private int currentVirtStrength = 0;
+    private int sleepTracksRemaining = 0;
+    private boolean autoPlayOnBt = false;
 
     private final Handler tickerHandler = new Handler(Looper.getMainLooper());
+    private final Runnable sleepRunnable = () -> {
+        pauseNativePlayer();
+        MainActivity.dispatchMediaCommand("pause", 0L);
+    };
     private final Runnable tickerRunnable = new Runnable() {
         @Override
         public void run() {
@@ -101,6 +130,35 @@ public class DysaMediaPlaybackService extends Service {
         }
     };
 
+    private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction()) && currentIsPlaying) {
+                pauseNativePlayer();
+            }
+        }
+    };
+
+    private final AudioDeviceCallback audioDeviceCallback = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+        ? new AudioDeviceCallback() {
+            @Override
+            public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
+                if (!autoPlayOnBt || currentIsPlaying || addedDevices == null) return;
+                for (AudioDeviceInfo dev : addedDevices) {
+                    int type = dev.getType();
+                    if (dev.isSink() && (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                        || type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                        || type == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                        || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                        || type == AudioDeviceInfo.TYPE_USB_HEADSET)) {
+                        resumeNativePlayer();
+                        break;
+                    }
+                }
+            }
+        }
+        : null;
+
     private String currentTitle = "DYSA";
     private String currentArtist = "Dynamic Yield Streaming Audio";
     private String currentAlbum = "DYSA Audio";
@@ -119,6 +177,12 @@ public class DysaMediaPlaybackService extends Service {
         super.onCreate();
         createNotificationChannel();
         currentArtworkBitmap = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
+        audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
+
+        registerReceiver(noisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && audioManager != null && audioDeviceCallback != null) {
+            audioManager.registerAudioDeviceCallback(audioDeviceCallback, tickerHandler);
+        }
 
         mediaSession = new MediaSessionCompat(this, "DysaMediaSession");
         mediaSession.setFlags(
@@ -189,6 +253,9 @@ public class DysaMediaPlaybackService extends Service {
             } else if (ACTION_NEXT.equals(action)) {
                 MainActivity.dispatchMediaCommand("next", 0L);
                 return START_STICKY;
+            } else if (ACTION_PREV.equals(action)) {
+                MainActivity.dispatchMediaCommand("prev", 0L);
+                return START_STICKY;
             } else if (ACTION_DYSA_REPEAT.equals(action)) {
                 MainActivity.dispatchMediaCommand("repeat", 0L);
                 return START_STICKY;
@@ -210,11 +277,7 @@ public class DysaMediaPlaybackService extends Service {
                 if (bands != null) currentEqBandsJson = bands;
                 boolean isFlat = "Flat".equals(currentEqPreset) && (currentEqBandsJson == null || currentEqBandsJson.isEmpty());
                 if (isFlat) {
-                    if (loudnessEnhancer != null) {
-            try { loudnessEnhancer.release(); } catch (Exception ignored) {}
-            loudnessEnhancer = null;
-        }
-        if (nativeEq != null) {
+                    if (nativeEq != null) {
                         try { nativeEq.release(); } catch (Exception ignored) {}
                         nativeEq = null;
                     }
@@ -222,6 +285,21 @@ public class DysaMediaPlaybackService extends Service {
                     if (nativeEq == null) initHardwareEqualizer(nativePlayer.getAudioSessionId());
                     else applyHardwareEqualizer();
                 }
+            } else if (ACTION_NATIVE_DSP.equals(action)) {
+                currentPlaybackSpeed = Math.max(0.5f, Math.min(1.5f, intent.getFloatExtra(EXTRA_SPEED, 1.0f)));
+                currentBassStrength = Math.max(0, Math.min(1000, intent.getIntExtra(EXTRA_BASS_STRENGTH, 0)));
+                currentVirtStrength = Math.max(0, Math.min(1000, intent.getIntExtra(EXTRA_VIRT_STRENGTH, 0)));
+                applyNativeDspParams();
+            } else if (ACTION_NATIVE_SLEEP.equals(action)) {
+                int mins = intent.getIntExtra(EXTRA_SLEEP_MINUTES, 0);
+                int trk = intent.getIntExtra(EXTRA_SLEEP_TRACKS, 0);
+                tickerHandler.removeCallbacks(sleepRunnable);
+                sleepTracksRemaining = trk;
+                if (mins > 0) {
+                    tickerHandler.postDelayed(sleepRunnable, mins * 60_000L);
+                }
+            } else if (ACTION_NATIVE_BT_PREF.equals(action)) {
+                autoPlayOnBt = intent.getBooleanExtra(EXTRA_BT_AUTOPLAY, false);
             } else if (ACTION_SYNC.equals(action)) {
                 String t = intent.getStringExtra(EXTRA_TITLE);
                 String a = intent.getStringExtra(EXTRA_ARTIST);
@@ -283,7 +361,7 @@ public class DysaMediaPlaybackService extends Service {
                 } else {
                     currentPositionMs = 0L;
                 }
-                nativePlayer.setVolume(1.0f, 1.0f);
+                mp.setVolume(1.0f, 1.0f);
                 try {
                     loudnessEnhancer = new LoudnessEnhancer(mp.getAudioSessionId());
                     loudnessEnhancer.setTargetGain(350);
@@ -295,7 +373,9 @@ public class DysaMediaPlaybackService extends Service {
                 if (!isFlat) {
                     initHardwareEqualizer(mp.getAudioSessionId());
                 }
+                applyNativeDspParams();
                 if (pendingAutoplay) {
+                    fadeVolume(mp, 0.0f, 1.0f, 180, null);
                     mp.start();
                     currentIsPlaying = true;
                     MainActivity.isAudioPlaying = true;
@@ -312,6 +392,14 @@ public class DysaMediaPlaybackService extends Service {
                 currentIsPlaying = false;
                 MainActivity.isAudioPlaying = false;
                 stopTicker();
+                if (sleepTracksRemaining > 0) {
+                    sleepTracksRemaining -= 1;
+                    if (sleepTracksRemaining == 0) {
+                        syncWakeLockAndNotification();
+                        MainActivity.dispatchMediaCommand("pause", 0L);
+                        return;
+                    }
+                }
                 syncWakeLockAndNotification();
                 MainActivity.dispatchTrackEnded();
             });
@@ -323,16 +411,43 @@ public class DysaMediaPlaybackService extends Service {
         }
     }
 
-    private void pauseNativePlayer() {
-        if (nativePlayer != null && playerPrepared) {
-            try {
-                if (nativePlayer.isPlaying()) nativePlayer.pause();
-                currentPositionMs = nativePlayer.getCurrentPosition();
-            } catch (Exception ignored) {}
+    private void fadeVolume(MediaPlayer mp, float from, float to, int durationMs, @Nullable Runnable onDone) {
+        final int steps = 6;
+        final int stepMs = Math.max(15, durationMs / steps);
+        for (int i = 0; i <= steps; i++) {
+            final float vol = from + (to - from) * (i / (float) steps);
+            final boolean isLast = (i == steps);
+            tickerHandler.postDelayed(() -> {
+                try {
+                    if (nativePlayer == mp && playerPrepared) {
+                        mp.setVolume(vol, vol);
+                    }
+                } catch (Exception ignored) {}
+                if (isLast && onDone != null) onDone.run();
+            }, (long) i * stepMs);
         }
+    }
+
+    private void pauseNativePlayer() {
+        final MediaPlayer mp = nativePlayer;
         currentIsPlaying = false;
         MainActivity.isAudioPlaying = false;
         stopTicker();
+        if (mp != null && playerPrepared) {
+            try {
+                if (mp.isPlaying()) {
+                    currentPositionMs = mp.getCurrentPosition();
+                    fadeVolume(mp, 1.0f, 0.0f, 160, () -> {
+                        try {
+                            if (nativePlayer == mp && mp.isPlaying()) {
+                                mp.pause();
+                                mp.setVolume(1.0f, 1.0f);
+                            }
+                        } catch (Exception ignored) {}
+                    });
+                }
+            } catch (Exception ignored) {}
+        }
         MainActivity.dispatchTimeSync(currentPositionMs / 1000.0, currentDurationMs / 1000.0, false);
         syncWakeLockAndNotification();
     }
@@ -340,7 +455,9 @@ public class DysaMediaPlaybackService extends Service {
     private void resumeNativePlayer() {
         if (nativePlayer != null && playerPrepared) {
             try {
+                nativePlayer.setVolume(0.0f, 0.0f);
                 nativePlayer.start();
+                fadeVolume(nativePlayer, 0.0f, 1.0f, 180, null);
                 currentIsPlaying = true;
                 MainActivity.isAudioPlaying = true;
                 startTicker();
@@ -365,13 +482,42 @@ public class DysaMediaPlaybackService extends Service {
         MainActivity.dispatchMediaCommand("seek", posMs);
     }
 
+    private void applyNativeDspParams() {
+        if (nativePlayer == null || !playerPrepared) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                boolean wasPlaying = nativePlayer.isPlaying();
+                PlaybackParams pp = nativePlayer.getPlaybackParams();
+                pp.setSpeed(currentPlaybackSpeed);
+                nativePlayer.setPlaybackParams(pp);
+                if (!wasPlaying && nativePlayer.isPlaying()) {
+                    nativePlayer.pause();
+                }
+            } catch (Exception ignored) {}
+        }
+        try {
+            if (currentBassStrength > 0) {
+                if (bassBoost == null) bassBoost = new BassBoost(0, nativePlayer.getAudioSessionId());
+                bassBoost.setStrength((short) currentBassStrength);
+                bassBoost.setEnabled(true);
+            } else if (bassBoost != null) {
+                bassBoost.setEnabled(false);
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (currentVirtStrength > 0) {
+                if (virtualizer == null) virtualizer = new Virtualizer(0, nativePlayer.getAudioSessionId());
+                virtualizer.setStrength((short) currentVirtStrength);
+                virtualizer.setEnabled(true);
+            } else if (virtualizer != null) {
+                virtualizer.setEnabled(false);
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void initHardwareEqualizer(int sessionId) {
         try {
-            if (loudnessEnhancer != null) {
-            try { loudnessEnhancer.release(); } catch (Exception ignored) {}
-            loudnessEnhancer = null;
-        }
-        if (nativeEq != null) {
+            if (nativeEq != null) {
                 nativeEq.release();
                 nativeEq = null;
             }
@@ -398,8 +544,7 @@ public class DysaMediaPlaybackService extends Service {
                 short millibels = (short) Math.max(range[0], Math.min(range[1], Math.round(db * 100.0)));
                 nativeEq.setBandLevel(i, millibels);
             }
-        } catch (Exception ignored) {
-        }
+        } catch (Exception ignored) {}
     }
 
     private double[] resolveBandsDb(int bandCount) {
@@ -441,29 +586,18 @@ public class DysaMediaPlaybackService extends Service {
 
     private void releaseNativePlayer() {
         stopTicker();
-        if (loudnessEnhancer != null) {
-            try { loudnessEnhancer.release(); } catch (Exception ignored) {}
-            loudnessEnhancer = null;
-        }
-        if (nativeEq != null) {
-            try { nativeEq.release(); } catch (Exception ignored) {}
-            nativeEq = null;
-        }
-        if (nativePlayer != null) {
-            try { nativePlayer.reset(); nativePlayer.release(); } catch (Exception ignored) {}
-            nativePlayer = null;
-        }
+        if (bassBoost != null) { try { bassBoost.release(); } catch (Exception ignored) {} bassBoost = null; }
+        if (virtualizer != null) { try { virtualizer.release(); } catch (Exception ignored) {} virtualizer = null; }
+        if (loudnessEnhancer != null) { try { loudnessEnhancer.release(); } catch (Exception ignored) {} loudnessEnhancer = null; }
+        if (nativeEq != null) { try { nativeEq.release(); } catch (Exception ignored) {} nativeEq = null; }
+        if (nativePlayer != null) { try { nativePlayer.reset(); nativePlayer.release(); } catch (Exception ignored) {} nativePlayer = null; }
     }
 
     private void syncWakeLockAndNotification() {
         if (currentIsPlaying) {
-            if (wakeLock != null && !wakeLock.isHeld()) {
-                wakeLock.acquire();
-            }
+            if (wakeLock != null && !wakeLock.isHeld()) wakeLock.acquire();
         } else {
-            if (wakeLock != null && wakeLock.isHeld()) {
-                wakeLock.release();
-            }
+            if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         }
 
         updateMediaSessionMetadata();
@@ -479,10 +613,10 @@ public class DysaMediaPlaybackService extends Service {
         if (!currentIsPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_DETACH);
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (nm != null) {
-                nm.notify(NOTIFICATION_ID, notification);
-            }
+            if (nm != null) nm.notify(NOTIFICATION_ID, notification);
         }
+
+        DysaAppWidgetProvider.updateAllWidgets(this, currentTitle, currentArtist, currentIsPlaying);
     }
 
     private void openSoundLabInActivity() {
@@ -496,11 +630,7 @@ public class DysaMediaPlaybackService extends Service {
     private int extractDominantAccentColor(@Nullable Bitmap bitmap, @Nullable String dominantColorHex) {
         int color = 0;
         if (dominantColorHex != null && !dominantColorHex.isEmpty()) {
-            try {
-                color = Color.parseColor(dominantColorHex);
-            } catch (IllegalArgumentException ignored) {
-                color = 0;
-            }
+            try { color = Color.parseColor(dominantColorHex); } catch (IllegalArgumentException ignored) { color = 0; }
         }
         if (color == 0 && bitmap != null) {
             Palette palette = Palette.from(bitmap).maximumColorCount(16).generate();
@@ -509,9 +639,7 @@ public class DysaMediaPlaybackService extends Service {
             if (color == 0) color = palette.getDominantColor(0xFFE14B5A);
         }
         if (color == 0) color = 0xFFE14B5A;
-        if (ColorUtils.calculateLuminance(color) < 0.12) {
-            color = ColorUtils.blendARGB(color, Color.WHITE, 0.35f);
-        }
+        if (ColorUtils.calculateLuminance(color) < 0.12) color = ColorUtils.blendARGB(color, Color.WHITE, 0.35f);
         return color;
     }
 
@@ -520,10 +648,7 @@ public class DysaMediaPlaybackService extends Service {
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, currentAlbum);
-
-        if (currentDurationMs > 0) {
-            meta.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, currentDurationMs);
-        }
+        if (currentDurationMs > 0) meta.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, currentDurationMs);
         if (currentArtworkBitmap != null) {
             meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, currentArtworkBitmap);
             meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, currentArtworkBitmap);
@@ -533,18 +658,11 @@ public class DysaMediaPlaybackService extends Service {
     }
 
     private void updatePlaybackState() {
-        long actions = PlaybackStateCompat.ACTION_PLAY
-            | PlaybackStateCompat.ACTION_PAUSE
-            | PlaybackStateCompat.ACTION_PLAY_PAUSE
-            | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
-            | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
-            | PlaybackStateCompat.ACTION_SEEK_TO;
-
+        long actions = PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE | PlaybackStateCompat.ACTION_PLAY_PAUSE
+            | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_SKIP_TO_NEXT | PlaybackStateCompat.ACTION_SEEK_TO;
         int state = currentIsPlaying ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED;
         int likeIcon = currentIsLiked ? R.drawable.ic_media_like_checked : R.drawable.ic_media_like_outline;
-        int repeatIcon = "all".equals(currentRepeatMode)
-            ? R.drawable.ic_media_repeat_all
-            : ("one".equals(currentRepeatMode) ? R.drawable.ic_media_repeat_one : R.drawable.ic_media_repeat_off);
+        int repeatIcon = "all".equals(currentRepeatMode) ? R.drawable.ic_media_repeat_all : ("one".equals(currentRepeatMode) ? R.drawable.ic_media_repeat_one : R.drawable.ic_media_repeat_off);
 
         PlaybackStateCompat.Builder pb = new PlaybackStateCompat.Builder()
             .setActions(actions)
@@ -552,7 +670,6 @@ public class DysaMediaPlaybackService extends Service {
             .addCustomAction(new PlaybackStateCompat.CustomAction.Builder(ACTION_DYSA_SOUNDLAB, "Sound Lab", R.drawable.ic_media_soundlab).build())
             .addCustomAction(new PlaybackStateCompat.CustomAction.Builder(ACTION_DYSA_LIKE, currentIsLiked ? "Disukai" : "Sukai", likeIcon).build())
             .addCustomAction(new PlaybackStateCompat.CustomAction.Builder(ACTION_DYSA_REPEAT, "Repeat", repeatIcon).build());
-
         mediaSession.setPlaybackState(pb.build());
     }
 
@@ -560,18 +677,9 @@ public class DysaMediaPlaybackService extends Service {
         Intent openIntent = new Intent(this, MainActivity.class);
         openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-
-        PendingIntent soundLabIntent = serviceActionIntent(ACTION_DYSA_SOUNDLAB, 1);
-        PendingIntent likeIntent = serviceActionIntent(ACTION_DYSA_LIKE, 2);
-        PendingIntent playPauseIntent = serviceActionIntent(ACTION_PLAY_PAUSE, 3);
-        PendingIntent nextIntent = serviceActionIntent(ACTION_NEXT, 4);
-        PendingIntent repeatIntent = serviceActionIntent(ACTION_DYSA_REPEAT, 5);
-
         int likeIcon = currentIsLiked ? R.drawable.ic_media_like_checked : R.drawable.ic_media_like_outline;
         int playPauseIcon = currentIsPlaying ? R.drawable.ic_media_pause : R.drawable.ic_media_play;
-        int repeatIcon = "all".equals(currentRepeatMode)
-            ? R.drawable.ic_media_repeat_all
-            : ("one".equals(currentRepeatMode) ? R.drawable.ic_media_repeat_one : R.drawable.ic_media_repeat_off);
+        int repeatIcon = "all".equals(currentRepeatMode) ? R.drawable.ic_media_repeat_all : ("one".equals(currentRepeatMode) ? R.drawable.ic_media_repeat_one : R.drawable.ic_media_repeat_off);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_dysa)
@@ -584,19 +692,13 @@ public class DysaMediaPlaybackService extends Service {
             .setColor(currentDominantColor)
             .setColorized(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(R.drawable.ic_media_soundlab, "Sound Lab", soundLabIntent)
-            .addAction(likeIcon, currentIsLiked ? "Disukai" : "Sukai", likeIntent)
-            .addAction(playPauseIcon, currentIsPlaying ? "Pause" : "Play", playPauseIntent)
-            .addAction(R.drawable.ic_media_next, "Next", nextIntent)
-            .addAction(repeatIcon, "Repeat", repeatIntent)
-            .setStyle(new MediaStyle()
-                .setMediaSession(mediaSession.getSessionToken())
-                .setShowActionsInCompactView(1, 2, 3));
-
-        if (currentArtworkBitmap != null) {
-            builder.setLargeIcon(currentArtworkBitmap);
-        }
-
+            .addAction(R.drawable.ic_media_soundlab, "Sound Lab", serviceActionIntent(ACTION_DYSA_SOUNDLAB, 1))
+            .addAction(likeIcon, currentIsLiked ? "Disukai" : "Sukai", serviceActionIntent(ACTION_DYSA_LIKE, 2))
+            .addAction(playPauseIcon, currentIsPlaying ? "Pause" : "Play", serviceActionIntent(ACTION_PLAY_PAUSE, 3))
+            .addAction(R.drawable.ic_media_next, "Next", serviceActionIntent(ACTION_NEXT, 4))
+            .addAction(repeatIcon, "Repeat", serviceActionIntent(ACTION_DYSA_REPEAT, 5))
+            .setStyle(new MediaStyle().setMediaSession(mediaSession.getSessionToken()).setShowActionsInCompactView(1, 2, 3));
+        if (currentArtworkBitmap != null) builder.setLargeIcon(currentArtworkBitmap);
         return builder.build();
     }
 
@@ -613,14 +715,17 @@ public class DysaMediaPlaybackService extends Service {
             channel.setShowBadge(false);
             channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (nm != null) {
-                nm.createNotificationChannel(channel);
-            }
+            if (nm != null) nm.createNotificationChannel(channel);
         }
     }
 
     @Override
     public void onDestroy() {
+        tickerHandler.removeCallbacks(sleepRunnable);
+        try { unregisterReceiver(noisyReceiver); } catch (Exception ignored) {}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && audioManager != null && audioDeviceCallback != null) {
+            try { audioManager.unregisterAudioDeviceCallback(audioDeviceCallback); } catch (Exception ignored) {}
+        }
         releaseNativePlayer();
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (mediaSession != null) mediaSession.release();

@@ -229,6 +229,33 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void setDspNative(float speed, int bassStrength, int virtStrength) {
+            Intent intent = new Intent(MainActivity.this, DysaMediaPlaybackService.class);
+            intent.setAction(DysaMediaPlaybackService.ACTION_NATIVE_DSP);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_SPEED, speed);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_BASS_STRENGTH, bassStrength);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_VIRT_STRENGTH, virtStrength);
+            startService(intent);
+        }
+
+        @JavascriptInterface
+        public void setSleepTimerNative(int minutes, int tracks) {
+            Intent intent = new Intent(MainActivity.this, DysaMediaPlaybackService.class);
+            intent.setAction(DysaMediaPlaybackService.ACTION_NATIVE_SLEEP);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_SLEEP_MINUTES, minutes);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_SLEEP_TRACKS, tracks);
+            startService(intent);
+        }
+
+        @JavascriptInterface
+        public void setBtAutoPlayNative(boolean enabled) {
+            Intent intent = new Intent(MainActivity.this, DysaMediaPlaybackService.class);
+            intent.setAction(DysaMediaPlaybackService.ACTION_NATIVE_BT_PREF);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_BT_AUTOPLAY, enabled);
+            startService(intent);
+        }
+
+        @JavascriptInterface
         public void syncState(String jsonPayload) {
             try {
                 JSONObject obj = new JSONObject(jsonPayload);
