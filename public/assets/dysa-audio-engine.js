@@ -172,6 +172,83 @@
         syncNativeMediaState(song, playing);
     }
     const OFFLINE_STORAGE_KEY = 'dysa_offline_state_v1';
+    const RESUME_STORAGE_KEY = 'dysa_playback_resume_v1';
+    let lastResumeSaveAt = 0;
+
+    const QUEUE_MIX_BLUEPRINTS = [
+        { id: 'late-night', name: 'Late Night Chill', keywords: ['night', 'moon', 'midnight', 'call', 'slow', 'sleep'] },
+        { id: 'upbeat-pop', name: 'Upbeat Pop Mix', keywords: ['espresso', 'feather', 'birds', 'happy', 'love', 'dance'] },
+        { id: 'indie-acoustic', name: 'Indie & Acoustic', keywords: ['banda', 'hindia', 'tulus', 'nadhif', 'bleachers', 'crichton'] },
+        { id: 'sad-hours', name: 'Sad Hours', keywords: ['miss', 'cry', 'patah', 'hilang', 'hurt', 'goodbye', 'bye'] },
+        { id: 'deep-focus', name: 'Deep Focus', keywords: ['intro', 'ambient', 'instrumental', 'calm', 'ocean'] },
+        { id: 'morning-coffee', name: 'Morning Coffee', keywords: ['sun', 'morning', 'coffee', 'espresso', 'golden'] },
+        { id: 'workout-energy', name: 'Workout Energy', keywords: ['weeknd', 'carti', 'mau', 'beat', 'timeless', 'sao'] },
+        { id: 'throwback-vibes', name: 'Throwback Vibes', keywords: ['505', 'arctic', 'coldplay', 'sparks', 'lana'] },
+        { id: 'rnb-soul', name: 'R&B & Soul', keywords: ['frank', 'sza', 'her', 'bruno', 'weeknd', 'pink'] },
+        { id: 'rainy-day', name: 'Rainy Day Vibes', keywords: ['rain', 'cigarette', 'after', 'cold', 'grey'] },
+        { id: 'road-trip', name: 'Road Trip Mix', keywords: ['drive', 'highway', 'rollercoaster', 'free', 'sky'] },
+        { id: 'party-club', name: 'Party & Club', keywords: ['club', 'party', 'bass', 'mau', 'charlie'] },
+        { id: 'sleep-ambient', name: 'Sleep & Ambient', keywords: ['sleep', 'dream', 'stars', 'sparks', 'quiet'] },
+        { id: 'vocal-showcase', name: 'Vocal Showcase', keywords: ['billie', 'sabrina', 'taylor', 'bruno', 'arthur'] },
+        { id: 'bass-heavy', name: 'Bass Heavy', keywords: ['carti', 'magnolia', 'timeless', 'weeknd', 'beat'] },
+        { id: 'dreamy-glow', name: 'Dreamy Glow', keywords: ['cigarettes', 'lana', 'lany', 'pink', 'white'] },
+        { id: 'golden-hour', name: 'Golden Hour', keywords: ['golden', 'selamanya', 'bergema', 'love', 'into'] },
+        { id: 'midnight-drive', name: 'Midnight Drive', keywords: ['midnight', 'weeknd', '505', 'after', 'dark'] },
+        { id: 'study-beats', name: 'Study Beats', keywords: ['lofi', 'beat', 'chill', 'karaoke', 'acoustic'] },
+        { id: 'unplugged', name: 'Acoustic Unplugged', keywords: ['sparks', 'banda', 'tulus', 'hindia', 'neck'] },
+        { id: 'heartbreak', name: 'Heartbreak Ballads', keywords: ['miss', 'call', 'bye', 'patah', 'cinderella'] },
+        { id: 'feel-good', name: 'Feel Good Hits', keywords: ['espresso', 'birds', 'happy', 'bergema', 'justin'] },
+        { id: 'lokal-pilihan', name: 'Lokal Pilihan', keywords: ['hindia', 'tulus', 'banda', 'nadhif', 'aldo'] },
+        { id: 'discovery-mix', name: 'Discovery Shuffle', keywords: [] },
+        { id: 'all-favorites', name: 'All-Time Favorites', keywords: [] },
+    ];
+    let activeMixId = null;
+
+    function buildMixSongs(blueprint) {
+        if (!state.songs.length) return [];
+        const kw = blueprint.keywords || [];
+        let matched = [];
+        if (blueprint.id === 'all-favorites' && state.likedIds.size > 0) {
+            matched = state.songs.filter((s) => state.likedIds.has(Number(s.id)));
+        } else if (kw.length > 0) {
+            matched = state.songs.filter((s) => {
+                const hay = `${s.title || ''} ${s.artist_name || ''} ${s.album_name || ''}`.toLowerCase();
+                return kw.some((k) => hay.includes(k));
+            });
+        }
+        const rest = state.songs.filter((s) => !matched.includes(s));
+        const shuffledRest = [...rest].sort(() => Math.random() - 0.5);
+        return [...matched, ...shuffledRest].slice(0, 12);
+    }
+
+    function applyQueueMixBlueprint(mixId) {
+        const bp = QUEUE_MIX_BLUEPRINTS.find((m) => m.id === mixId) || QUEUE_MIX_BLUEPRINTS[0];
+        const tracks = buildMixSongs(bp);
+        if (!tracks.length) return;
+        activeMixId = bp.id;
+        state.queue = tracks.slice(1).map((s) => Number(s.id));
+        loadSong(tracks[0].id, true);
+        renderQueueDrawer();
+        savePlaybackResume(true);
+        showToast(`Mix "${bp.name}" (${tracks.length} lagu)`);
+    }
+
+    function savePlaybackResume(force = false) {
+        const now = Date.now();
+        if (!force && now - lastResumeSaveAt < 1000) return;
+        lastResumeSaveAt = now;
+        try {
+            const deck = currentDeck();
+            const payload = {
+                songId: state.currentSongId ? Number(state.currentSongId) : null,
+                positionSec: deck && Number.isFinite(deck.currentTime) ? Number(deck.currentTime.toFixed(2)) : 0,
+                queue: Array.isArray(state.queue) ? state.queue.slice(0, 40) : [],
+                shuffle: Boolean(state.shuffle),
+                repeatMode: state.repeatMode || 'off',
+            };
+            localStorage.setItem(RESUME_STORAGE_KEY, JSON.stringify(payload));
+        } catch {}
+    }
 
     function readOfflineStore() {
         try {
@@ -2113,6 +2190,12 @@
     }
 
     function renderQueueDrawer() {
+        const mixContainer = document.getElementById('queue-mix-blueprints');
+        if (mixContainer) {
+            mixContainer.innerHTML = QUEUE_MIX_BLUEPRINTS.map((bp) => `
+                <button type="button" class="queue-mix-pill ${activeMixId === bp.id ? 'is-active' : ''}" data-mix-blueprint="${esc(bp.id)}">${esc(bp.name)}</button>
+            `).join('');
+        }
         if (dom.queueCountBadge) {
             dom.queueCountBadge.textContent = String(state.queue.length);
         }
@@ -2619,19 +2702,31 @@
             }
         });
         deckEl.addEventListener('loadedmetadata', () => {
-            if (state.activeDeck === deckName && dom.durationTime && Number.isFinite(deckEl.duration)) {
-                dom.durationTime.textContent = formatTime(deckEl.duration);
+            if (state.activeDeck === deckName && Number.isFinite(deckEl.duration)) {
+                if (state.pendingResumeTime !== null && deckEl.duration > 0) {
+                    const target = Math.max(0, Math.min(deckEl.duration - 0.5, Number(state.pendingResumeTime)));
+                    state.pendingResumeTime = null;
+                    deckEl.currentTime = target;
+                    if (dom.currentTime) dom.currentTime.textContent = formatTime(target);
+                    if (dom.progressRange) dom.progressRange.value = String((target / deckEl.duration) * 100);
+                    updateLyricSync(target);
+                }
+                if (dom.durationTime) {
+                    dom.durationTime.textContent = formatTime(deckEl.duration);
+                }
                 syncNativeMediaState();
             }
         });
         deckEl.addEventListener('seeked', () => {
             if (state.activeDeck === deckName) {
                 syncNativeMediaState();
+                savePlaybackResume(true);
             }
         });
         deckEl.addEventListener('play', () => {
             if (state.activeDeck === deckName) {
                 syncNativeMediaState();
+                savePlaybackResume(true);
             }
         });
         deckEl.addEventListener('playing', () => {
@@ -2642,6 +2737,7 @@
         deckEl.addEventListener('pause', () => {
             if (state.activeDeck === deckName) {
                 syncNativeMediaState();
+                savePlaybackResume(true);
             }
         });
         deckEl.addEventListener('durationchange', () => {
@@ -2659,6 +2755,7 @@
                 dom.progressRange.value = String((cur / dur) * 100);
             }
             updateLyricSync(cur);
+            savePlaybackResume(false);
 
             if (state.pipWindow && !state.pipWindow.closed) {
                 const doc = state.pipWindow.document;
@@ -3051,7 +3148,23 @@
         });
 
         // Queue Drawer
-        dom.queueOpenBtn?.addEventListener('click', () => dom.queueDrawer?.classList.toggle('is-open'));
+        dom.queueOpenBtn?.addEventListener('click', () => {
+            renderQueueDrawer();
+            dom.queueDrawer?.classList.toggle('is-open');
+        });
+        document.getElementById('soundlab-open-queue-btn')?.addEventListener('click', () => {
+            dom.eqModal?.classList.remove('is-open');
+            renderQueueDrawer();
+            dom.queueDrawer?.classList.add('is-open');
+        });
+        document.getElementById('queue-mix-blueprints')?.addEventListener('click', (e) => {
+            const pill = e.target.closest('[data-mix-blueprint]');
+            if (pill) applyQueueMixBlueprint(pill.dataset.mixBlueprint);
+        });
+        document.getElementById('queue-mix-shuffle-btn')?.addEventListener('click', () => {
+            const rand = QUEUE_MIX_BLUEPRINTS[Math.floor(Math.random() * QUEUE_MIX_BLUEPRINTS.length)];
+            applyQueueMixBlueprint(rand.id);
+        });
         dom.queueCloseBtn?.addEventListener('click', () => dom.queueDrawer?.classList.remove('is-open'));
         dom.queueClearBtn?.addEventListener('click', () => {
             state.queue = [];
@@ -3559,9 +3672,39 @@
             }
         }
 
-        if (state.songs.length > 0) {
+        state.pendingResumeTime = null;
+        let resumed = false;
+        try {
+            const rawResume = localStorage.getItem(RESUME_STORAGE_KEY);
+            if (rawResume) {
+                const saved = JSON.parse(rawResume);
+                if (Array.isArray(saved.queue)) state.queue = saved.queue.map(Number);
+                if (typeof saved.shuffle === 'boolean') {
+                    state.shuffle = saved.shuffle;
+                    dom.shuffleBtn?.classList.toggle('is-active', state.shuffle);
+                }
+                if (saved.repeatMode) {
+                    state.repeatMode = saved.repeatMode;
+                    dom.repeatBtn?.classList.toggle('is-active', state.repeatMode !== 'off');
+                    if (dom.repeatBadge) dom.repeatBadge.style.display = state.repeatMode === 'one' ? 'block' : 'none';
+                }
+                if (saved.songId && getSongById(saved.songId)) {
+                    state.pendingResumeTime = Number(saved.positionSec || 0);
+                    loadSong(saved.songId, false);
+                    resumed = true;
+                }
+            }
+        } catch {}
+
+        if (!resumed && state.songs.length > 0) {
             loadSong(state.songs[0].id, false);
         }
+
+        window.addEventListener('pagehide', () => savePlaybackResume(true));
+        window.addEventListener('beforeunload', () => savePlaybackResume(true));
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) savePlaybackResume(true);
+        });
 
         if (!isStandalone) {
             apiFetch('/dysa/catalog/trending')

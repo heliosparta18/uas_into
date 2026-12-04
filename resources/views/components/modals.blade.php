@@ -6,6 +6,11 @@
     </div>
     <div class="section-heading">Sedang Diputar</div>
     <div id="queue-now-playing"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+        <span class="section-heading">Mix Antrean (25 Blueprint)</span>
+        <button type="button" class="mini-btn" id="queue-mix-shuffle-btn">Acak Mix</button>
+    </div>
+    <div class="queue-mix-grid" id="queue-mix-blueprints"></div>
     <div style="display:flex;align-items:center;justify-content:space-between;">
         <span class="section-heading">Berikutnya di Antrian</span>
         <button type="button" class="mini-btn" id="queue-clear-btn">Kosongkan</button>
@@ -46,7 +51,10 @@
     <div class="glass-panel glass-modal">
         <div class="modal-header">
             <h2 class="modal-title">DYSA Sound Lab &amp; Audio Engine</h2>
-            <button type="button" class="mini-btn modal-close-trigger">Tutup</button>
+            <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="mini-btn" id="soundlab-open-queue-btn">Mix Antrean</button>
+                <button type="button" class="mini-btn modal-close-trigger">Tutup</button>
+            </div>
         </div>
         <div class="modal-body">
             <div class="soundlab-tabs" role="tablist">
