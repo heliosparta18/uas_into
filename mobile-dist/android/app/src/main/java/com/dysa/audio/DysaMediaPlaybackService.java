@@ -206,7 +206,16 @@ public class DysaMediaPlaybackService extends Service {
                 if (eq != null) currentEqPreset = eq;
                 String bands = intent.getStringExtra(EXTRA_EQ_BANDS);
                 if (bands != null) currentEqBandsJson = bands;
-                applyHardwareEqualizer();
+                boolean isFlat = "Flat".equals(currentEqPreset) && (currentEqBandsJson == null || currentEqBandsJson.isEmpty());
+                if (isFlat) {
+                    if (nativeEq != null) {
+                        try { nativeEq.release(); } catch (Exception ignored) {}
+                        nativeEq = null;
+                    }
+                } else if (nativePlayer != null && playerPrepared) {
+                    if (nativeEq == null) initHardwareEqualizer(nativePlayer.getAudioSessionId());
+                    else applyHardwareEqualizer();
+                }
             } else if (ACTION_SYNC.equals(action)) {
                 String t = intent.getStringExtra(EXTRA_TITLE);
                 String a = intent.getStringExtra(EXTRA_ARTIST);
@@ -268,7 +277,11 @@ public class DysaMediaPlaybackService extends Service {
                 } else {
                     currentPositionMs = 0L;
                 }
-                initHardwareEqualizer(mp.getAudioSessionId());
+                nativePlayer.setVolume(1.0f, 1.0f);
+                boolean isFlat = "Flat".equals(currentEqPreset) && (currentEqBandsJson == null || currentEqBandsJson.isEmpty());
+                if (!isFlat) {
+                    initHardwareEqualizer(mp.getAudioSessionId());
+                }
                 if (pendingAutoplay) {
                     mp.start();
                     currentIsPlaying = true;
