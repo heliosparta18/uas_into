@@ -229,12 +229,14 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
-        public void setDspNative(float speed, int bassStrength, int virtStrength) {
+        public void setDspNative(float speed, float pitch, int bassStrength, int virtStrength, int reverbPreset) {
             Intent intent = new Intent(MainActivity.this, DysaMediaPlaybackService.class);
             intent.setAction(DysaMediaPlaybackService.ACTION_NATIVE_DSP);
             intent.putExtra(DysaMediaPlaybackService.EXTRA_SPEED, speed);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_PITCH, pitch);
             intent.putExtra(DysaMediaPlaybackService.EXTRA_BASS_STRENGTH, bassStrength);
             intent.putExtra(DysaMediaPlaybackService.EXTRA_VIRT_STRENGTH, virtStrength);
+            intent.putExtra(DysaMediaPlaybackService.EXTRA_REVERB_PRESET, reverbPreset);
             startService(intent);
         }
 

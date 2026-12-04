@@ -786,10 +786,16 @@
             dsp.karaokeNotch.gain.setTargetAtTime(state.karaokeActive ? -14 : 0, dsp.ctx.currentTime, 0.05);
         }
         if (hasNativeAudio) {
+            const pitch = state.preservesPitch
+                ? 1.0
+                : (state.speed < 1.0 ? Math.max(0.75, state.speed * 1.02) : Math.min(1.25, state.speed * 0.96));
+            const reverbPreset = state.reverbWet >= 0.3 ? 5 : (state.reverbWet > 0.05 ? 1 : 0);
             window.DysaMediaBridge.setDspNative?.(
                 Number(state.speed || 1),
-                state.vibe === 'slowed' ? 650 : 0,
-                state.spatial8DActive ? 750 : 0
+                Number(pitch),
+                state.vibe === 'slowed' ? 700 : 0,
+                state.spatial8DActive ? 800 : 0,
+                reverbPreset
             );
         }
         if (state.spatial8DActive && !dsp.panTimer) {

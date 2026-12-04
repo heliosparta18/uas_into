@@ -23,6 +23,7 @@ import android.media.PlaybackParams;
 import android.media.audiofx.BassBoost;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
+import android.media.audiofx.PresetReverb;
 import android.media.audiofx.Virtualizer;
 import android.os.Build;
 import android.os.Bundle;
@@ -78,8 +79,10 @@ public class DysaMediaPlaybackService extends Service {
     public static final String EXTRA_EQ_BANDS = "eq_bands";
     public static final String EXTRA_DOMINANT_COLOR = "dominant_color_hex";
     public static final String EXTRA_SPEED = "speed";
+    public static final String EXTRA_PITCH = "pitch";
     public static final String EXTRA_BASS_STRENGTH = "bass_strength";
     public static final String EXTRA_VIRT_STRENGTH = "virt_strength";
+    public static final String EXTRA_REVERB_PRESET = "reverb_preset";
     public static final String EXTRA_SLEEP_MINUTES = "sleep_minutes";
     public static final String EXTRA_SLEEP_TRACKS = "sleep_tracks";
     public static final String EXTRA_BT_AUTOPLAY = "bt_autoplay";
@@ -94,12 +97,15 @@ public class DysaMediaPlaybackService extends Service {
     private LoudnessEnhancer loudnessEnhancer;
     private BassBoost bassBoost;
     private Virtualizer virtualizer;
+    private PresetReverb presetReverb;
     private boolean playerPrepared = false;
     private boolean pendingAutoplay = false;
     private long pendingSeekMs = 0L;
     private float currentPlaybackSpeed = 1.0f;
+    private float currentPlaybackPitch = 1.0f;
     private int currentBassStrength = 0;
     private int currentVirtStrength = 0;
+    private short currentReverbPreset = 0;
     private int sleepTracksRemaining = 0;
     private boolean autoPlayOnBt = false;
 
@@ -287,8 +293,10 @@ public class DysaMediaPlaybackService extends Service {
                 }
             } else if (ACTION_NATIVE_DSP.equals(action)) {
                 currentPlaybackSpeed = Math.max(0.5f, Math.min(1.5f, intent.getFloatExtra(EXTRA_SPEED, 1.0f)));
+                currentPlaybackPitch = Math.max(0.5f, Math.min(1.5f, intent.getFloatExtra(EXTRA_PITCH, 1.0f)));
                 currentBassStrength = Math.max(0, Math.min(1000, intent.getIntExtra(EXTRA_BASS_STRENGTH, 0)));
                 currentVirtStrength = Math.max(0, Math.min(1000, intent.getIntExtra(EXTRA_VIRT_STRENGTH, 0)));
+                currentReverbPreset = (short) Math.max(0, Math.min(6, intent.getIntExtra(EXTRA_REVERB_PRESET, 0)));
                 applyNativeDspParams();
             } else if (ACTION_NATIVE_SLEEP.equals(action)) {
                 int mins = intent.getIntExtra(EXTRA_SLEEP_MINUTES, 0);
@@ -373,16 +381,17 @@ public class DysaMediaPlaybackService extends Service {
                 if (!isFlat) {
                     initHardwareEqualizer(mp.getAudioSessionId());
                 }
-                applyNativeDspParams();
                 if (pendingAutoplay) {
                     fadeVolume(mp, 0.0f, 1.0f, 180, null);
                     mp.start();
                     currentIsPlaying = true;
                     MainActivity.isAudioPlaying = true;
+                    applyNativeDspParams();
                     startTicker();
                 } else {
                     currentIsPlaying = false;
                     MainActivity.isAudioPlaying = false;
+                    applyNativeDspParams();
                     MainActivity.dispatchTimeSync(currentPositionMs / 1000.0, currentDurationMs / 1000.0, false);
                 }
                 syncWakeLockAndNotification();
@@ -487,14 +496,27 @@ public class DysaMediaPlaybackService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try {
                 boolean wasPlaying = nativePlayer.isPlaying();
-                PlaybackParams pp = nativePlayer.getPlaybackParams();
-                pp.setSpeed(currentPlaybackSpeed);
-                nativePlayer.setPlaybackParams(pp);
-                if (!wasPlaying && nativePlayer.isPlaying()) {
-                    nativePlayer.pause();
+                if (wasPlaying || Math.abs(currentPlaybackSpeed - 1.0f) > 0.01f || Math.abs(currentPlaybackPitch - 1.0f) > 0.01f) {
+                    PlaybackParams pp = new PlaybackParams();
+                    pp.setSpeed(currentPlaybackSpeed);
+                    pp.setPitch(currentPlaybackPitch);
+                    pp.setAudioFallbackMode(PlaybackParams.AUDIO_FALLBACK_MODE_DEFAULT);
+                    nativePlayer.setPlaybackParams(pp);
+                    if (!wasPlaying && nativePlayer.isPlaying()) {
+                        nativePlayer.pause();
+                    }
                 }
             } catch (Exception ignored) {}
         }
+        try {
+            if (currentReverbPreset > 0) {
+                if (presetReverb == null) presetReverb = new PresetReverb(0, nativePlayer.getAudioSessionId());
+                presetReverb.setPreset(currentReverbPreset);
+                presetReverb.setEnabled(true);
+            } else if (presetReverb != null) {
+                presetReverb.setEnabled(false);
+            }
+        } catch (Exception ignored) {}
         try {
             if (currentBassStrength > 0) {
                 if (bassBoost == null) bassBoost = new BassBoost(0, nativePlayer.getAudioSessionId());
@@ -586,6 +608,7 @@ public class DysaMediaPlaybackService extends Service {
 
     private void releaseNativePlayer() {
         stopTicker();
+        if (presetReverb != null) { try { presetReverb.release(); } catch (Exception ignored) {} presetReverb = null; }
         if (bassBoost != null) { try { bassBoost.release(); } catch (Exception ignored) {} bassBoost = null; }
         if (virtualizer != null) { try { virtualizer.release(); } catch (Exception ignored) {} virtualizer = null; }
         if (loudnessEnhancer != null) { try { loudnessEnhancer.release(); } catch (Exception ignored) {} loudnessEnhancer = null; }

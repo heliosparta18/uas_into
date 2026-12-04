@@ -2529,9 +2529,12 @@ html, body {
     border-radius: 0 20px 20px 0;
     padding: 14px 12px calc(16px + env(safe-area-inset-bottom));
     overflow-y: auto;
-    background: rgba(30, 33, 40, 0.88) !important;
-    backdrop-filter: blur(20px) saturate(115%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(115%) !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    contain: layout style;
+    background: rgba(24, 26, 33, 0.96) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     transform: translate3d(calc(-100% - 24px), 0, 0);
     visibility: hidden;
     pointer-events: none !important;
@@ -2559,9 +2562,12 @@ html, body {
     border-radius: 20px 0 0 20px;
     padding: 14px 12px calc(16px + env(safe-area-inset-bottom));
     overflow-y: auto;
-    background: rgba(30, 33, 40, 0.88) !important;
-    backdrop-filter: blur(20px) saturate(115%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(115%) !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    contain: layout style;
+    background: rgba(24, 26, 33, 0.96) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     transform: translate3d(calc(100% + 24px), 0, 0);
     visibility: hidden;
     pointer-events: none !important;
@@ -2580,6 +2586,12 @@ html, body {
   #left-sidebar.is-open *,
   #right-sidebar.is-open * {
     pointer-events: auto;
+  }
+
+  #left-sidebar .track-item {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(255, 255, 255, 0.05);
   }
 
   #left-sidebar.is-open .song-item,
