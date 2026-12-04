@@ -221,16 +221,23 @@
         return [...matched, ...shuffledRest].slice(0, 12);
     }
 
-    function applyQueueMixBlueprint(mixId) {
-        const bp = QUEUE_MIX_BLUEPRINTS.find((m) => m.id === mixId) || QUEUE_MIX_BLUEPRINTS[0];
-        const tracks = buildMixSongs(bp);
+    function pickNextBlueprint() {
+        const candidates = QUEUE_MIX_BLUEPRINTS.filter((m) => m.id !== activeMixId);
+        return candidates[Math.floor(Math.random() * candidates.length)] || QUEUE_MIX_BLUEPRINTS[0];
+    }
+
+    function refreshAutoQueueMix(autoplayFirst = false) {
+        const bp = pickNextBlueprint();
+        const tracks = buildMixSongs(bp).filter((s) => Number(s.id) !== Number(state.currentSongId));
         if (!tracks.length) return;
         activeMixId = bp.id;
-        state.queue = tracks.slice(1).map((s) => Number(s.id));
-        loadSong(tracks[0].id, true);
+        state.queue = tracks.map((s) => Number(s.id));
         renderQueueDrawer();
         savePlaybackResume(true);
-        showToast(`Mix "${bp.name}" (${tracks.length} lagu)`);
+        if (autoplayFirst) {
+            loadSong(tracks[0].id, true);
+        }
+        showToast(`Auto Mix: ${bp.name}`);
     }
 
     function savePlaybackResume(force = false) {
@@ -1435,6 +1442,9 @@
         if (state.queue.length > 0) {
             const nextId = state.queue.shift();
             loadSong(nextId, true);
+            if (state.queue.length <= 1 && state.songs.length > 1) {
+                refreshAutoQueueMix(false);
+            }
             return;
         }
 
@@ -2190,11 +2200,10 @@
     }
 
     function renderQueueDrawer() {
-        const mixContainer = document.getElementById('queue-mix-blueprints');
-        if (mixContainer) {
-            mixContainer.innerHTML = QUEUE_MIX_BLUEPRINTS.map((bp) => `
-                <button type="button" class="queue-mix-pill ${activeMixId === bp.id ? 'is-active' : ''}" data-mix-blueprint="${esc(bp.id)}">${esc(bp.name)}</button>
-            `).join('');
+        const mixLabel = document.getElementById('queue-mix-label');
+        if (mixLabel) {
+            const bp = QUEUE_MIX_BLUEPRINTS.find((m) => m.id === activeMixId);
+            mixLabel.textContent = bp ? `Auto Mix: ${bp.name}` : 'Berikutnya di Antrian';
         }
         if (dom.queueCountBadge) {
             dom.queueCountBadge.textContent = String(state.queue.length);
@@ -3149,21 +3158,12 @@
 
         // Queue Drawer
         dom.queueOpenBtn?.addEventListener('click', () => {
-            renderQueueDrawer();
+            if (!state.queue.length) refreshAutoQueueMix(false);
+            else renderQueueDrawer();
             dom.queueDrawer?.classList.toggle('is-open');
         });
-        document.getElementById('soundlab-open-queue-btn')?.addEventListener('click', () => {
-            dom.eqModal?.classList.remove('is-open');
-            renderQueueDrawer();
-            dom.queueDrawer?.classList.add('is-open');
-        });
-        document.getElementById('queue-mix-blueprints')?.addEventListener('click', (e) => {
-            const pill = e.target.closest('[data-mix-blueprint]');
-            if (pill) applyQueueMixBlueprint(pill.dataset.mixBlueprint);
-        });
         document.getElementById('queue-mix-shuffle-btn')?.addEventListener('click', () => {
-            const rand = QUEUE_MIX_BLUEPRINTS[Math.floor(Math.random() * QUEUE_MIX_BLUEPRINTS.length)];
-            applyQueueMixBlueprint(rand.id);
+            refreshAutoQueueMix(false);
         });
         dom.queueCloseBtn?.addEventListener('click', () => dom.queueDrawer?.classList.remove('is-open'));
         dom.queueClearBtn?.addEventListener('click', () => {
@@ -3698,6 +3698,9 @@
 
         if (!resumed && state.songs.length > 0) {
             loadSong(state.songs[0].id, false);
+        }
+        if (!state.queue.length && state.songs.length > 1) {
+            refreshAutoQueueMix(false);
         }
 
         window.addEventListener('pagehide', () => savePlaybackResume(true));
