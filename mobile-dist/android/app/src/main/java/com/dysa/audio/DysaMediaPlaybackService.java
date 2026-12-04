@@ -356,6 +356,9 @@ public class DysaMediaPlaybackService extends Service {
     private void applyHardwareEqualizer() {
         if (nativeEq == null) return;
         try {
+            boolean isFlat = "Flat".equals(currentEqPreset) && (currentEqBandsJson == null || currentEqBandsJson.isEmpty());
+            nativeEq.setEnabled(!isFlat);
+            if (isFlat) return;
             short bands = nativeEq.getNumberOfBands();
             short[] range = nativeEq.getBandLevelRange();
             if (bands <= 0 || range == null || range.length < 2) return;
