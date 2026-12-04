@@ -14,6 +14,7 @@ import android.graphics.Color;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.media.audiofx.Equalizer;
+import android.media.audiofx.LoudnessEnhancer;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -71,6 +72,7 @@ public class DysaMediaPlaybackService extends Service {
     private PowerManager.WakeLock wakeLock;
     private MediaPlayer nativePlayer;
     private Equalizer nativeEq;
+    private LoudnessEnhancer loudnessEnhancer;
     private boolean playerPrepared = false;
     private boolean pendingAutoplay = false;
     private long pendingSeekMs = 0L;
@@ -208,7 +210,11 @@ public class DysaMediaPlaybackService extends Service {
                 if (bands != null) currentEqBandsJson = bands;
                 boolean isFlat = "Flat".equals(currentEqPreset) && (currentEqBandsJson == null || currentEqBandsJson.isEmpty());
                 if (isFlat) {
-                    if (nativeEq != null) {
+                    if (loudnessEnhancer != null) {
+            try { loudnessEnhancer.release(); } catch (Exception ignored) {}
+            loudnessEnhancer = null;
+        }
+        if (nativeEq != null) {
                         try { nativeEq.release(); } catch (Exception ignored) {}
                         nativeEq = null;
                     }
@@ -278,6 +284,13 @@ public class DysaMediaPlaybackService extends Service {
                     currentPositionMs = 0L;
                 }
                 nativePlayer.setVolume(1.0f, 1.0f);
+                try {
+                    loudnessEnhancer = new LoudnessEnhancer(mp.getAudioSessionId());
+                    loudnessEnhancer.setTargetGain(350);
+                    loudnessEnhancer.setEnabled(true);
+                } catch (Exception ignored) {
+                    loudnessEnhancer = null;
+                }
                 boolean isFlat = "Flat".equals(currentEqPreset) && (currentEqBandsJson == null || currentEqBandsJson.isEmpty());
                 if (!isFlat) {
                     initHardwareEqualizer(mp.getAudioSessionId());
@@ -354,7 +367,11 @@ public class DysaMediaPlaybackService extends Service {
 
     private void initHardwareEqualizer(int sessionId) {
         try {
-            if (nativeEq != null) {
+            if (loudnessEnhancer != null) {
+            try { loudnessEnhancer.release(); } catch (Exception ignored) {}
+            loudnessEnhancer = null;
+        }
+        if (nativeEq != null) {
                 nativeEq.release();
                 nativeEq = null;
             }
@@ -424,6 +441,10 @@ public class DysaMediaPlaybackService extends Service {
 
     private void releaseNativePlayer() {
         stopTicker();
+        if (loudnessEnhancer != null) {
+            try { loudnessEnhancer.release(); } catch (Exception ignored) {}
+            loudnessEnhancer = null;
+        }
         if (nativeEq != null) {
             try { nativeEq.release(); } catch (Exception ignored) {}
             nativeEq = null;
